@@ -1,5 +1,5 @@
 <div class="p-3">
-  @if (account$ | async; as accountList) {
+  @if (accounts$ | async; as state) {
     <div class="table-responsive">
       <table class="table table-striped table-hover table-bordered align-middle">
         <thead class="table-dark">
@@ -12,7 +12,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (acc of accountList; track acc.id) {
+          @for (acc of state.accounts; track acc.id) {
             <tr>
               <td>{{ acc.id }}</td>
               <td class="text-end">{{ acc.balance }}</td>

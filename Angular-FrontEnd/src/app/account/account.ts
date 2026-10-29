@@ -1,14 +1,9 @@
 import { Component, inject } from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {AsyncPipe, DatePipe} from '@angular/common';
+import {AccountList, RequestStatus , Account} from './account.model';
+import {catchError, map, Observable} from 'rxjs';
 
-export interface Account {
-  id: string;
-  balance: number;
-  createdAt: Date;
-  type: string;
-  customerId: string;
-}
 @Component({
   selector: 'app-account',
   imports: [
@@ -21,8 +16,17 @@ export interface Account {
 
 
 
-export class Account {
+export class Accounts {
  private http =inject(HttpClient);
 
-  account$ = this.http.get<Account[]>('http://localhost:9999/EBANK-SERVICE/accounts');
+  accounts$: Observable<AccountList> = this.http.get<Account[]>
+  ('http://localhost:9999/EBANK-SERVICE/accounts')
+    .pipe(
+      map(resp=>{
+        return {accounts: resp , errorMessage: '', status: RequestStatus.SUCCESS};
+      }),
+      catchError((error)=>{
+        return [{accounts: [], errorMessage: error.message, status: RequestStatus.ERROR}];
+      })
+    );
 }
