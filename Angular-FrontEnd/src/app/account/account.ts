@@ -29,4 +29,5 @@ export class Accounts {
         return [{accounts: [], errorMessage: error.message, status: RequestStatus.ERROR}];
       })
     );
+  protected readonly RequestStatus = RequestStatus;
 }
