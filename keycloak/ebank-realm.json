@@ -1,0 +1,72 @@
+{
+  "realm": "ebank",
+  "enabled": true,
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "CLIENT" },
+      { "name": "ADVISOR" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ebank-angular",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4200/credits", "http://localhost:4200/silent-check-sso.html"],
+      "webOrigins": ["http://localhost:4200"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/credits"
+      },
+      "protocolMappers": [
+        {
+          "name": "credit-service audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "credit-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "client-demo",
+      "firstName": "Demo",
+      "lastName": "Client",
+      "email": "client-demo@example.test",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["CLIENT"],
+      "credentials": [{ "type": "password", "value": "CreditDemo2026!", "temporary": false }]
+    },
+    {
+      "username": "client-two",
+      "firstName": "Second",
+      "lastName": "Client",
+      "email": "client-two@example.test",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["CLIENT"],
+      "credentials": [{ "type": "password", "value": "CreditDemo2026!", "temporary": false }]
+    },
+    {
+      "username": "advisor-demo",
+      "firstName": "Demo",
+      "lastName": "Advisor",
+      "email": "advisor-demo@example.test",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["ADVISOR"],
+      "credentials": [{ "type": "password", "value": "CreditDemo2026!", "temporary": false }]
+    }
+  ]
+}
