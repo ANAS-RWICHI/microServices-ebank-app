@@ -28,4 +28,9 @@ public class TelegramCreditTools {
         return links.submit(telegramId, UUID.fromString(submissionId),
                 new CreditSubmission(new BigDecimal(amount), durationMonths)).toString();
     }
+
+    @McpTool(name = "get_telegram_credit_status", description = "Find the status of a credit request owned by the linked Telegram sender")
+    public String status(long telegramId, String reference) {
+        return links.creditStatus(telegramId, UUID.fromString(reference));
+    }
 }

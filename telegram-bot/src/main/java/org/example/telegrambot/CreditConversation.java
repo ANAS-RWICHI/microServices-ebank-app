@@ -31,11 +31,25 @@ final class CreditConversation {
                 case "/credit" -> start(telegramId, now);
                 case "/confirm" -> confirm(telegramId);
                 case "/cancel" -> cancel(telegramId);
+                case "/status" -> status(telegramId, parts.length == 2 ? parts[1] : "");
                 default -> command.startsWith("/") ? welcome() : input(telegramId, text);
             };
         } catch (RuntimeException exception) {
             return "The credit service is temporarily unavailable. Try the same command again.";
         }
+    }
+
+    private String status(long id, String value) {
+        if (!value.matches("(?i)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")) {
+            return "Send /status followed by your full credit reference.";
+        }
+        UUID reference = UUID.fromString(value);
+        return switch (credit.status(id, reference)) {
+            case "PENDING" -> "Credit request " + reference + " is pending.";
+            case "ACCEPTED" -> "Credit request " + reference + " was accepted.";
+            case "REJECTED" -> "Credit request " + reference + " was rejected.";
+            default -> "No credit request with that reference was found for your linked account.";
+        };
     }
 
     private String link(long id, String username, String challenge) {
@@ -106,7 +120,7 @@ final class CreditConversation {
     }
 
     private static String welcome() {
-        return "Send /credit to request credit. If your Telegram account is new, link it from Angular first.";
+        return "Send /credit to request credit or /status followed by a reference to check it. Link Telegram from Angular first.";
     }
 
     private static final class Draft {

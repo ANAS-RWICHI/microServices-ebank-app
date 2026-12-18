@@ -40,6 +40,11 @@ final class HttpCreditMcp implements CreditMcp, AutoCloseable {
                 "durationMonths", durationMonths)));
     }
 
+    @Override
+    public String status(long telegramId, UUID reference) {
+        return call("get_telegram_credit_status", Map.of("telegramId", telegramId, "reference", reference.toString()));
+    }
+
     private String call(String tool, Map<String, Object> arguments) {
         try {
             if (client == null) {

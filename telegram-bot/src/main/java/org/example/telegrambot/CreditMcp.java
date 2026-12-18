@@ -9,4 +9,6 @@ interface CreditMcp {
     boolean linked(long telegramId);
 
     UUID submit(long telegramId, UUID submissionId, BigDecimal amount, int durationMonths);
+
+    String status(long telegramId, UUID reference);
 }

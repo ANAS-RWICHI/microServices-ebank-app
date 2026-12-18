@@ -125,6 +125,14 @@ class TelegramLinkService {
         return identities.existsByLinkedId(telegramId);
     }
 
+    @Transactional(readOnly = true)
+    String creditStatus(long telegramId, UUID reference) {
+        return identities.findByLinkedId(telegramId)
+                .flatMap(identity -> credits.findMine(reference, identity.clientSubject))
+                .map(request -> request.status().name())
+                .orElse("NOT_FOUND");
+    }
+
     @Transactional
     UUID submit(long telegramId, UUID submissionId, CreditSubmission submission) {
         TelegramIdentity identity = identities.findForUpdateByLinkedId(telegramId)

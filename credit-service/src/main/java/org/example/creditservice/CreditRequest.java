@@ -54,6 +54,10 @@ class CreditRequest {
         return status == CreditStatus.PENDING;
     }
 
+    String clientSubject() {
+        return clientSubject;
+    }
+
     void decide(CreditStatus status, String reason, String advisorSubject) {
         this.status = status;
         this.reason = reason;

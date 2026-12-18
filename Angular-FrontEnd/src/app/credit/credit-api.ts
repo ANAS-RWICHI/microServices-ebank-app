@@ -36,6 +36,13 @@ export interface TelegramLinkStart {
   expiresAt: string;
 }
 
+export interface CreditNotification {
+  eventId: string;
+  reference: string;
+  status: DecisionOutcome;
+  decidedAt: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CreditApi {
   private readonly url = 'http://localhost:9999/CREDIT-SERVICE/credits';
@@ -72,6 +79,13 @@ export class CreditApi {
   async confirmTelegramLink(attempt: string): Promise<TelegramLinkState> {
     const headers = await this.headers();
     return firstValueFrom(this.http.post<TelegramLinkState>(this.url + '/telegram/confirm', { attempt }, { headers }));
+  }
+
+  async notifications(): Promise<CreditNotification[]> {
+    const headers = await this.headers();
+    return firstValueFrom(this.http.get<CreditNotification[]>(
+      'http://localhost:9999/NOTIFICATION-SERVICE/notifications', { headers },
+    ));
   }
 
   private async headers() {

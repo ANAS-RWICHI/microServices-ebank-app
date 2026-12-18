@@ -1,7 +1,9 @@
 package org.example.creditservice;
 
 import jakarta.validation.Validator;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -12,10 +14,12 @@ import org.springframework.web.server.ResponseStatusException;
 class CreditService {
     private final CreditRepository credits;
     private final Validator validator;
+    private final CreditOutboxRepository outbox;
 
-    CreditService(CreditRepository credits, Validator validator) {
+    CreditService(CreditRepository credits, Validator validator, CreditOutboxRepository outbox) {
         this.credits = credits;
         this.validator = validator;
+        this.outbox = outbox;
     }
 
     @Transactional
@@ -34,7 +38,9 @@ class CreditService {
         if (!validator.validate(submission).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a positive amount and whole number of months.");
         }
-        return credits.save(new CreditRequest(clientSubject, clientUsername, submission, telegramSubmissionId)).toView();
+        CreditView created = credits.save(new CreditRequest(clientSubject, clientUsername, submission, telegramSubmissionId)).toView();
+        recordEvent(created, clientSubject, "CREDIT_SUBMITTED", created.submittedAt());
+        return created;
     }
 
     @Transactional(readOnly = true)
@@ -46,9 +52,12 @@ class CreditService {
 
     @Transactional(readOnly = true)
     CreditView getMine(UUID reference, String clientSubject) {
-        return credits.findByReferenceAndClientSubject(reference, clientSubject)
-                .orElseThrow(CreditService::notFound)
-                .toView();
+        return findMine(reference, clientSubject).orElseThrow(CreditService::notFound);
+    }
+
+    @Transactional(readOnly = true)
+    Optional<CreditView> findMine(UUID reference, String clientSubject) {
+        return credits.findByReferenceAndClientSubject(reference, clientSubject).map(CreditRequest::toView);
     }
 
     @Transactional(readOnly = true)
@@ -67,7 +76,14 @@ class CreditService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This request already has a decision.");
         }
         request.decide(outcome, reason.strip(), advisorSubject);
-        return request.toView();
+        CreditView decided = request.toView();
+        recordEvent(decided, request.clientSubject(), "CREDIT_DECIDED", decided.decidedAt());
+        return decided;
+    }
+
+    private void recordEvent(CreditView credit, String clientSubject, String type, Instant occurredAt) {
+        outbox.save(new CreditOutbox(UUID.randomUUID(), credit.reference(), clientSubject,
+                type, credit.channel(), credit.status().name(), occurredAt));
     }
 
     private static ResponseStatusException notFound() {

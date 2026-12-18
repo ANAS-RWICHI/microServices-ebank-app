@@ -16,4 +16,6 @@ interface TelegramIdentityRepository extends JpaRepository<TelegramIdentity, Str
     Optional<TelegramIdentity> findForUpdateByLinkedId(Long linkedId);
 
     boolean existsByLinkedId(Long linkedId);
+
+    Optional<TelegramIdentity> findByLinkedId(Long linkedId);
 }

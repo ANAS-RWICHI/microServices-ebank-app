@@ -47,6 +47,11 @@
       </div>
     </section>
     <app-telegram-link />
+    <app-credit-notifications />
+  }
+
+  @if (user.advisor) {
+    <app-credit-dashboard [requests]="requests()" />
   }
 
   @if (user.advisor || user.client) {

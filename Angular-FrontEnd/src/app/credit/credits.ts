@@ -4,10 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { CreditApi, creditError, CreditRequest, CreditSubmission, DecisionOutcome } from './credit-api';
 import { CreditAuth } from './credit-auth';
 import { TelegramLink } from './telegram-link';
+import { CreditNotifications } from './credit-notifications';
+import { CreditDashboard } from './credit-dashboard';
 
 @Component({
   selector: 'app-credits',
-  imports: [FormsModule, DatePipe, DecimalPipe, TitleCasePipe, TelegramLink],
+  imports: [FormsModule, DatePipe, DecimalPipe, TitleCasePipe, TelegramLink, CreditDashboard, CreditNotifications],
   templateUrl: './credits.html',
 })
 export class Credits implements OnInit {

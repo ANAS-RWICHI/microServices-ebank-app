@@ -4,17 +4,20 @@ A small banking platform built with **Spring Boot 4 / Spring Cloud** microservic
 
 ## Credit request demo
 
+The final credit workflow supports Angular and Telegram submissions, server-side Keycloak roles, an advisor dashboard, and decision notifications delivered through Kafka. The selected extension is **credit status through Telegram**. [Architecture diagram](docs/architecture.md)
+
 Start Docker Desktop and use JDK 21. From the repository root, run these commands in separate PowerShell terminals:
 
 | Component | Command |
 |---|---|
-| Keycloak on port 8090 | `docker compose up -d keycloak` |
+| Keycloak on port 8090 and Kafka on port 9092 | `docker compose up -d keycloak kafka` |
 | Eureka on port 8761 | `.\mvnw.cmd -f discovery-service/pom.xml spring-boot:run` |
 | Gateway on port 9999 | `.\mvnw.cmd -f gateway-service/pom.xml spring-boot:run` |
 | Credit service on port 8059 | `cd credit-service` then `..\mvnw.cmd spring-boot:run` |
+| Notification service on port 8060 | `cd notification-service` then `..\mvnw.cmd spring-boot:run` |
 | Angular on port 4200 | `cd Angular-FrontEnd` then `npm ci` and `npm start` |
 
-On macOS or Linux, use `./mvnw` from the root and `../mvnw` inside `credit-service`. Wait until `CREDIT-SERVICE` appears in [Eureka](http://localhost:8761), then open [Credit requests](http://localhost:4200/credits). The credit flow only requires the components listed above.
+On macOS or Linux, use `./mvnw` from the root and `../mvnw` inside each service directory. Wait until `CREDIT-SERVICE` and `NOTIFICATION-SERVICE` appear in [Eureka](http://localhost:8761), then open [Credit requests](http://localhost:4200/credits). Start the Telegram worker as described below to exercise both submission channels.
 
 Keycloak imports the `ebank` realm on first startup. These accounts are for the local demo and all use the password `CreditDemo2026!`.
 
@@ -37,6 +40,7 @@ Angular sends an access token from Keycloak to the existing gateway. The credit 
 | GET | `/CREDIT-SERVICE/credits/mine/{reference}` | Client who owns the request |
 | GET | `/CREDIT-SERVICE/credits` | Advisor |
 | POST | `/CREDIT-SERVICE/credits/{reference}/decision` | Advisor |
+| GET | `/NOTIFICATION-SERVICE/notifications` | Client who owns the notifications |
 
 Run `./mvnw -f credit-service/pom.xml test` (or `.\mvnw.cmd` on Windows) to verify server-side role restrictions, ownership, validation, and decision persistence within the request lifecycle.
 
@@ -65,6 +69,40 @@ Restart the credit service with the variables set, then launch the Telegram work
 Angular uses the client's Keycloak session for linking. The worker uses the separate MCP credential to claim the link and submit a confirmed request. The credit service resolves ownership from the Telegram user ID it previously linked to the Keycloak subject. The Angular and Telegram paths use the same credit service and database. Keep the direct MCP connection on localhost or use HTTPS when deploying it across hosts. Drafts expire after ten minutes and are cleared when the Telegram worker restarts. If a confirmed submission times out, repeat `/confirm` in the same draft to retry with the same submission ID.
 
 Run `./mvnw -f telegram-bot/pom.xml test` (or `.\mvnw.cmd` on Windows) to check confirmation, cancellation, and retry behavior.
+
+### Assignment verification with fictional data
+
+1. Sign in as `client-demo` and submit a credit request from Angular. Link the same client to Telegram and submit a distinct request from the private chat. Both references should appear under **My requests**. Start another draft in the bot and cancel it before `/confirm`. Refresh Angular and confirm there are still two requests.
+2. Sign in as `advisor-demo`. Confirm that the queue has both channels and that selecting a submission date updates the dashboard. A date outside the submissions should show zero requests and no average.
+3. Stop only the notification service with Ctrl+C in its terminal. Keep Kafka running. Decide the Telegram request with a reason. The advisor dashboard should update immediately. Sign in as the client and check the decision, then restart the notification service from the same working directory. Use **Refresh notifications** and confirm that one notification appears with the Telegram reference.
+4. Replay the original decision event below. Refresh the client notifications and confirm that the same decision appears once. Sign in as `client-two` to confirm that the request and notification are absent. The integration tests also verify that direct unauthorized requests are rejected and that an advisor cannot override a decision.
+5. Send `/status <reference>` to the linked bot. It should return the current status. Using a reference owned by another client should return the same unavailable message as an unknown reference.
+
+Kafka uses a single local broker in KRaft mode and a durable volume. The credit service creates `credit.events` with one partition and keys events by credit reference. It saves events in an outbox with the credit change and publishes after commit. The notification service uses the `credit-notifications` consumer group and stores event IDs in its own database. The local broker default is `localhost:9092`. Set `KAFKA_BOOTSTRAP_SERVERS` in both Java processes to use a different broker.
+
+From the repository root in PowerShell, substitute the Telegram request reference and replay its original decision event with the same key and event ID:
+
+```powershell
+$reference = 'PASTE-TELEGRAM-REQUEST-REFERENCE'
+$event = docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic credit.events --from-beginning --timeout-ms 5000 --property print.key=true --property 'key.separator=|' |
+  Where-Object { $_.StartsWith("$reference|") -and $_ -match 'CREDIT_DECIDED' } |
+  Select-Object -First 1
+if ($event) {
+  $event | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:19092 --topic credit.events --property parse.key=true --property 'key.separator=|'
+}
+```
+
+The consumer CLI stops after its read timeout. Run the three Java test suites with the root Maven wrapper and the `pom.xml` files in `credit-service`, `notification-service`, and `telegram-bot`. Run `npm run build` inside `Angular-FrontEnd` to verify the front end.
+
+### Demo screenshots
+
+The screenshots use fictional data. The Angular screens, authentication, credit service, MCP calls, and Kafka broker ran locally. The Telegram interaction used a local Bot API test server. A live Telegram session requires the BotFather configuration above.
+
+| Advisor dashboard | Client requests and notification |
+|---|---|
+| ![Advisor dashboard showing one pending and one accepted request](docs/screenshots/advisor-dashboard.jpg) | ![Client requests and a single notification after event replay](docs/screenshots/client-credit.jpg) |
+
+[Telegram test chat showing the resulting status](docs/screenshots/telegram-status.jpg)
 
 ## Architecture
 

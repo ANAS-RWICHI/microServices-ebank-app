@@ -33,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:h2:mem:credit-test",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "eureka.client.enabled=false",
+        "credit.events.publish-enabled=false",
         "credit.telegram.bot-username=EbankDemoTestBot",
         "credit.telegram.mcp-secret=integration-test-telegram-mcp-secret"
 })
@@ -44,6 +45,8 @@ class CreditFlowTest {
     private CreditRepository credits;
     @Autowired
     private TelegramIdentityRepository identities;
+    @Autowired
+    private CreditOutboxRepository outbox;
     @LocalServerPort
     private int port;
     @Autowired
@@ -55,6 +58,7 @@ class CreditFlowTest {
     void setUp() {
         credits.deleteAll();
         identities.deleteAll();
+        outbox.deleteAll();
         token("client", "CLIENT");
         token("other-client", "CLIENT");
         token("advisor", "ADVISOR");
@@ -108,6 +112,10 @@ class CreditFlowTest {
                 .andExpect(jsonPath("$[0].status").value("REJECTED"))
                 .andExpect(jsonPath("$[0].reason").value("Incomplete application"))
                 .andExpect(jsonPath("$[0].decidedAt").isNotEmpty());
+        assertThat(outbox.findAll().stream().map(CreditOutbox::event))
+                .allMatch(event -> event.reference().toString().equals(reference) && event.channel().equals("ANGULAR"))
+                .extracting(CreditOutbox.Event::type)
+                .containsExactlyInAnyOrder("CREDIT_SUBMITTED", "CREDIT_DECIDED");
     }
 
     @Test
@@ -175,6 +183,15 @@ class CreditFlowTest {
             String reference = tool(mcp, "submit_telegram_credit", request);
             assertThat(tool(mcp, "submit_telegram_credit", request)).isEqualTo(reference);
             assertThat(credits.count()).isEqualTo(1);
+            assertThat(outbox.findAll().stream().map(CreditOutbox::event))
+                    .singleElement().satisfies(event -> {
+                        assertThat(event.channel()).isEqualTo("TELEGRAM");
+                        assertThat(event.reference()).hasToString(reference);
+                    });
+            assertThat(tool(mcp, "get_telegram_credit_status", Map.of("telegramId", 101, "reference", reference)))
+                    .isEqualTo("PENDING");
+            assertThat(tool(mcp, "get_telegram_credit_status", Map.of("telegramId", 202, "reference", reference)))
+                    .isEqualTo("NOT_FOUND");
             mvc.perform(get("/credits/mine").header("Authorization", "Bearer client"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].reference").value(reference))
