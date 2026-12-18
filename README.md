@@ -40,6 +40,32 @@ Angular sends an access token from Keycloak to the existing gateway. The credit 
 
 Run `./mvnw -f credit-service/pom.xml test` (or `.\mvnw.cmd` on Windows) to verify server-side role restrictions, ownership, validation, and decision persistence within the request lifecycle.
 
+### Telegram credit requests
+
+Create a bot with [BotFather](https://t.me/BotFather). The Telegram worker polls the Bot API, so it can run locally and needs no public callback URL. Keep only one poller running for the bot token. If the bot was previously configured with a webhook, remove the webhook before starting polling.
+
+Set these environment variables in the run configurations for the two Java processes. Keep the token and secret out of Git.
+
+| Variable | Processes | Value |
+|---|---|---|
+| `TELEGRAM_BOT_USERNAME` | Credit service | BotFather username without the leading `@` |
+| `TELEGRAM_MCP_SECRET` | Credit service and Telegram worker | Same random URL-safe secret, at least 32 characters |
+| `TELEGRAM_BOT_TOKEN` | Telegram worker | Token issued by BotFather |
+| `CREDIT_MCP_URL` | Telegram worker | Optional credit-service base URL. Default `http://localhost:8059` |
+
+To generate a local secret in PowerShell, run `[Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` in PowerShell 7.
+
+Restart the credit service with the variables set, then launch the Telegram worker from the root with `.\mvnw.cmd -f telegram-bot/pom.xml spring-boot:run` on Windows or `./mvnw -f telegram-bot/pom.xml spring-boot:run` on macOS or Linux. The existing Discord/Gemini bot is independent of this worker.
+
+1. Sign in to Angular as a client and select **Link Telegram**. Open the generated link in Telegram and press **Start** in the bot's private chat.
+2. Back in Angular, select **Refresh Telegram link**. Check that the Telegram username or ID is yours, then select **Confirm Telegram account**. The link expires ten minutes after it was created and the first Telegram account to open it remains the candidate for that attempt.
+3. In Telegram, send `/credit`, enter the amount and duration, review the summary, and send `/confirm`. The bot returns the reference. Refresh the Angular list and look for the request with channel **Telegram**.
+4. Start another Telegram draft, enter an amount and duration, then send `/cancel` or leave the draft unconfirmed. Refresh Angular and verify no request was added.
+
+Angular uses the client's Keycloak session for linking. The worker uses the separate MCP credential to claim the link and submit a confirmed request. The credit service resolves ownership from the Telegram user ID it previously linked to the Keycloak subject. The Angular and Telegram paths use the same credit service and database. Keep the direct MCP connection on localhost or use HTTPS when deploying it across hosts. Drafts expire after ten minutes and are cleared when the Telegram worker restarts. If a confirmed submission times out, repeat `/confirm` in the same draft to retry with the same submission ID.
+
+Run `./mvnw -f telegram-bot/pom.xml test` (or `.\mvnw.cmd` on Windows) to check confirmation, cancellation, and retry behavior.
+
 ## Architecture
 
 ```

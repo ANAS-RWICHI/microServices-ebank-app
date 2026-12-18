@@ -46,6 +46,7 @@
         }
       </div>
     </section>
+    <app-telegram-link />
   }
 
   @if (user.advisor || user.client) {
@@ -79,6 +80,7 @@
                 @if (user.advisor) { <th scope="col">Client</th> }
                 <th scope="col">Amount</th>
                 <th scope="col">Months</th>
+                <th scope="col">Channel</th>
                 <th scope="col">Submitted</th>
                 <th scope="col">Status</th>
                 <th scope="col">Decision reason</th>
@@ -92,6 +94,7 @@
                   @if (user.advisor) { <td>{{ request.clientUsername }}</td> }
                   <td>{{ request.amount | number:'1.2-2' }}</td>
                   <td>{{ request.durationMonths }}</td>
+                  <td>{{ request.channel | titlecase }}</td>
                   <td>{{ request.submittedAt | date:'mediumDate' }}</td>
                   <td>{{ request.status | titlecase }}</td>
                   <td class="text-break">{{ request.reason ?? '—' }}</td>

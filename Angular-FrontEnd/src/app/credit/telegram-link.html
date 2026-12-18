@@ -1,0 +1,40 @@
+<section class="card mb-4" aria-labelledby="telegram-link-heading">
+  <div class="card-body">
+    <h2 class="h5 mb-3" id="telegram-link-heading">Telegram account</h2>
+    @if (error()) {
+      <div class="alert alert-danger" role="alert">{{ error() }}</div>
+    }
+    @if (state(); as link) {
+      @if (link.linked) {
+        <p class="mb-0">Linked to {{ link.username ? '@' + link.username : 'Telegram ID ' + link.telegramId }}.
+          Send <code>/credit</code> to the bot to start a request.</p>
+      } @else if (!link.configured) {
+        <p class="mb-0">Telegram linking is unavailable.</p>
+      } @else {
+        @if (link.attempt && link.telegramId) {
+          <p>Confirm this Telegram account only if it belongs to you.</p>
+          <p class="text-break">
+            <strong>{{ link.username ? '@' + link.username + ' · ' : '' }}Telegram ID {{ link.telegramId }}</strong>
+          </p>
+          <button class="btn btn-primary me-2" type="button" (click)="confirm(link.attempt)" [disabled]="busy()">
+            Confirm Telegram account
+          </button>
+        } @else if (invite(); as invitation) {
+          <p>Open Telegram and press Start, then return here and refresh. The link expires at
+            {{ invitation.expiresAt | date:'shortTime' }}.</p>
+          <a class="btn btn-primary me-2" [href]="invitation.url" target="_blank" rel="noopener noreferrer">Open Telegram</a>
+        } @else if (link.expiresAt) {
+          <p>Press Start in Telegram, then refresh to confirm your account.</p>
+        }
+        <button class="btn btn-outline-secondary me-2" type="button" (click)="refresh()" [disabled]="busy()">Refresh Telegram link</button>
+        <button class="btn btn-outline-primary" type="button" (click)="start()" [disabled]="busy()">
+          {{ link.expiresAt ? 'Create a new link' : 'Link Telegram' }}
+        </button>
+      }
+    } @else if (busy()) {
+      <p class="mb-0" role="status">Checking Telegram link…</p>
+    } @else {
+      <button class="btn btn-outline-secondary" type="button" (click)="refresh()">Retry</button>
+    }
+  </div>
+</section>

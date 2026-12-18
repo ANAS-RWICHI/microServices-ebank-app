@@ -10,6 +10,7 @@ export interface CreditRequest {
   clientUsername: string;
   amount: number;
   durationMonths: number;
+  channel: 'ANGULAR' | 'TELEGRAM';
   submittedAt: string;
   status: 'PENDING' | DecisionOutcome;
   reason: string | null;
@@ -19,6 +20,20 @@ export interface CreditRequest {
 export interface CreditSubmission {
   amount: number;
   durationMonths: number;
+}
+
+export interface TelegramLinkState {
+  configured: boolean;
+  linked: boolean;
+  attempt: string | null;
+  telegramId: string | null;
+  username: string | null;
+  expiresAt: string | null;
+}
+
+export interface TelegramLinkStart {
+  url: string;
+  expiresAt: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -42,6 +57,21 @@ export class CreditApi {
     return firstValueFrom(this.http.post<CreditRequest>(
       `${this.url}/${reference}/decision`, { outcome, reason }, { headers },
     ));
+  }
+
+  async telegramStatus(): Promise<TelegramLinkState> {
+    const headers = await this.headers();
+    return firstValueFrom(this.http.get<TelegramLinkState>(this.url + '/telegram', { headers }));
+  }
+
+  async beginTelegramLink(): Promise<TelegramLinkStart> {
+    const headers = await this.headers();
+    return firstValueFrom(this.http.post<TelegramLinkStart>(this.url + '/telegram/link', null, { headers }));
+  }
+
+  async confirmTelegramLink(attempt: string): Promise<TelegramLinkState> {
+    const headers = await this.headers();
+    return firstValueFrom(this.http.post<TelegramLinkState>(this.url + '/telegram/confirm', { attempt }, { headers }));
   }
 
   private async headers() {
