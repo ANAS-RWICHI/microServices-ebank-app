@@ -2,6 +2,44 @@
 
 A small banking platform built with **Spring Boot 4 / Spring Cloud** microservices. It has an **Angular** frontend and an **AI assistant**: a Gemini-powered agent that manages customers and accounts through **MCP tools**, which you can use over REST or as a **Discord bot**.
 
+## Credit request demo
+
+Start Docker Desktop and use JDK 21. From the repository root, run these commands in separate PowerShell terminals:
+
+| Component | Command |
+|---|---|
+| Keycloak on port 8090 | `docker compose up -d keycloak` |
+| Eureka on port 8761 | `.\mvnw.cmd -f discovery-service/pom.xml spring-boot:run` |
+| Gateway on port 9999 | `.\mvnw.cmd -f gateway-service/pom.xml spring-boot:run` |
+| Credit service on port 8059 | `cd credit-service` then `..\mvnw.cmd spring-boot:run` |
+| Angular on port 4200 | `cd Angular-FrontEnd` then `npm ci` and `npm start` |
+
+On macOS or Linux, use `./mvnw` from the root and `../mvnw` inside `credit-service`. Wait until `CREDIT-SERVICE` appears in [Eureka](http://localhost:8761), then open [Credit requests](http://localhost:4200/credits). The credit flow only requires the components listed above.
+
+Keycloak imports the `ebank` realm on first startup. These accounts are for the local demo and all use the password `CreditDemo2026!`.
+
+| Username | Role |
+|---|---|
+| `client-demo` | Submit and view own credit requests |
+| `client-two` | Second client to check ownership |
+| `advisor-demo` | View and decide credit requests |
+
+1. Sign in as `client-demo`, enter a positive amount and a whole number of months, review, and confirm. Copy the reference and verify the request is pending.
+2. Sign out, then sign in as `advisor-demo`. Open the request, enter a reason, and accept or reject it. Submit another request to exercise the other decision.
+3. Sign back in as `client-demo` and verify the final status and reason. Sign in as `client-two` and verify the request is absent.
+
+Angular sends an access token from Keycloak to the existing gateway. The credit service validates the issuer and audience and uses the token subject as the client identity. It stores requests in a separate file-backed H2 database at `credit-service/data/credit.mv.db` when launched from the module directory.
+
+| Method | Gateway path | Role |
+|---|---|---|
+| POST | `/CREDIT-SERVICE/credits` | Client |
+| GET | `/CREDIT-SERVICE/credits/mine` | Client |
+| GET | `/CREDIT-SERVICE/credits/mine/{reference}` | Client who owns the request |
+| GET | `/CREDIT-SERVICE/credits` | Advisor |
+| POST | `/CREDIT-SERVICE/credits/{reference}/decision` | Advisor |
+
+Run `./mvnw -f credit-service/pom.xml test` (or `.\mvnw.cmd` on Windows) to verify server-side role restrictions, ownership, validation, and decision persistence within the request lifecycle.
+
 ## Architecture
 
 ```

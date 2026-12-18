@@ -1,0 +1,125 @@
+<header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+  <h1 class="h2 mb-0">Credit requests</h1>
+  @if (auth.user(); as user) {
+    <div class="d-flex align-items-center gap-3">
+      <span>{{ user.username }}</span>
+      <button class="btn btn-outline-secondary" type="button" (click)="signOut()" [disabled]="busy()">Sign out</button>
+    </div>
+  }
+</header>
+
+@if (error()) {
+  <div class="alert alert-danger" role="alert">{{ error() }}</div>
+}
+@if (notice()) {
+  <div class="alert alert-success text-break" role="status">{{ notice() }}</div>
+}
+
+@if (auth.user(); as user) {
+  @if (user.client) {
+    <section class="card mb-4">
+      <div class="card-body">
+        <h2 class="h5 mb-3">New credit request</h2>
+        @if (review(); as submission) {
+          <p>Confirm a request for <strong>{{ submission.amount | number:'1.2-2' }}</strong>
+            over <strong>{{ submission.durationMonths }} months</strong>.</p>
+          <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="button" (click)="confirmSubmission()" [disabled]="busy()">Confirm submission</button>
+            <button class="btn btn-outline-secondary" type="button" (click)="review.set(null)" [disabled]="busy()">Edit</button>
+          </div>
+        } @else {
+          <form (ngSubmit)="reviewSubmission()" #submissionForm="ngForm" class="row g-3 align-items-end">
+            <div class="col-sm-5 col-lg-4">
+              <label class="form-label" for="amount">Amount</label>
+              <input class="form-control" id="amount" name="amount" type="number" min="0.01"
+                     step="0.01" required [(ngModel)]="amount">
+            </div>
+            <div class="col-sm-4 col-lg-3">
+              <label class="form-label" for="duration">Duration in months</label>
+              <input class="form-control" id="duration" name="duration" type="number" min="1"
+                     step="1" required [(ngModel)]="durationMonths">
+            </div>
+            <div class="col-sm-auto">
+              <button class="btn btn-primary" type="submit" [disabled]="submissionForm.invalid || busy()">Review request</button>
+            </div>
+          </form>
+        }
+      </div>
+    </section>
+  }
+
+  @if (user.advisor || user.client) {
+    <section>
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+        <h2 class="h5 mb-0">{{ user.advisor ? 'Advisor queue' : 'My requests' }}</h2>
+        <button class="btn btn-sm btn-outline-secondary" type="button" (click)="refresh()" [disabled]="busy()">Refresh</button>
+      </div>
+
+      @if (deciding(); as request) {
+        <div class="card mb-3">
+          <div class="card-body">
+            <h3 class="h6 text-break">Decide request {{ request.reference }}</h3>
+            <label class="form-label" for="reason">Decision reason</label>
+            <textarea id="reason" class="form-control mb-3" maxlength="500" rows="3" [(ngModel)]="reason"></textarea>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-success" type="button" (click)="decide('ACCEPTED')" [disabled]="busy() || !reason.trim()">Accept</button>
+              <button class="btn btn-danger" type="button" (click)="decide('REJECTED')" [disabled]="busy() || !reason.trim()">Reject</button>
+              <button class="btn btn-outline-secondary" type="button" (click)="deciding.set(null)" [disabled]="busy()">Cancel</button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (requests().length) {
+        <div class="table-responsive">
+          <table class="table table-hover align-middle">
+            <thead>
+              <tr>
+                <th scope="col">Reference</th>
+                @if (user.advisor) { <th scope="col">Client</th> }
+                <th scope="col">Amount</th>
+                <th scope="col">Months</th>
+                <th scope="col">Submitted</th>
+                <th scope="col">Status</th>
+                <th scope="col">Decision reason</th>
+                @if (user.advisor) { <th scope="col">Action</th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (request of requests(); track request.reference) {
+                <tr>
+                  <th scope="row" class="small text-break">{{ request.reference }}</th>
+                  @if (user.advisor) { <td>{{ request.clientUsername }}</td> }
+                  <td>{{ request.amount | number:'1.2-2' }}</td>
+                  <td>{{ request.durationMonths }}</td>
+                  <td>{{ request.submittedAt | date:'mediumDate' }}</td>
+                  <td>{{ request.status | titlecase }}</td>
+                  <td class="text-break">{{ request.reason ?? '—' }}</td>
+                  @if (user.advisor) {
+                    <td>
+                      @if (request.status === 'PENDING') {
+                        <button class="btn btn-sm btn-outline-primary" type="button"
+                                (click)="startDecision(request)" [disabled]="busy()">Decide</button>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (busy()) {
+        <p role="status">Loading credit requests…</p>
+      } @else if (!error()) {
+        <p>No credit requests yet.</p>
+      }
+    </section>
+  } @else {
+    <p>Your account has no credit role.</p>
+  }
+} @else if (auth.unavailable()) {
+  <div class="alert alert-warning" role="alert">Sign-in is unavailable. Check that Keycloak is running and reload.</div>
+} @else {
+  <p>Sign in to submit or review credit requests.</p>
+  <button class="btn btn-primary" type="button" (click)="signIn()" [disabled]="busy()">Sign in</button>
+}
