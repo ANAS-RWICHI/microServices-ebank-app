@@ -24,6 +24,8 @@ class CreditRequest {
     private BigDecimal amount;
     @Column(nullable = false, updatable = false)
     private int durationMonths;
+    @Column(unique = true, updatable = false)
+    private UUID telegramSubmissionId;
     @Column(name = "submitted_at", nullable = false, updatable = false)
     private Instant submittedAt;
     @Enumerated(EnumType.STRING)
@@ -37,12 +39,13 @@ class CreditRequest {
     protected CreditRequest() {
     }
 
-    CreditRequest(String clientSubject, String clientUsername, BigDecimal amount, int durationMonths) {
+    CreditRequest(String clientSubject, String clientUsername, CreditSubmission submission, UUID telegramSubmissionId) {
         this.reference = UUID.randomUUID();
         this.clientSubject = clientSubject;
         this.clientUsername = clientUsername;
-        this.amount = amount;
-        this.durationMonths = durationMonths;
+        this.amount = submission.amount();
+        this.durationMonths = submission.durationMonths();
+        this.telegramSubmissionId = telegramSubmissionId;
         this.submittedAt = Instant.now();
         this.status = CreditStatus.PENDING;
     }
@@ -59,6 +62,7 @@ class CreditRequest {
     }
 
     CreditView toView() {
-        return new CreditView(reference, clientUsername, amount, durationMonths, submittedAt, status, reason, decidedAt);
+        String channel = telegramSubmissionId == null ? "ANGULAR" : "TELEGRAM";
+        return new CreditView(reference, clientUsername, amount, durationMonths, channel, submittedAt, status, reason, decidedAt);
     }
 }

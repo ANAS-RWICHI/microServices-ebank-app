@@ -1,13 +1,9 @@
 package org.example.creditservice;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,9 +29,12 @@ class CreditController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    CreditView submit(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Submission submission) {
-        String username = Objects.requireNonNullElse(jwt.getClaimAsString("preferred_username"), jwt.getSubject());
-        return service.submit(jwt.getSubject(), username, submission.amount(), submission.durationMonths());
+    CreditView submit(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreditSubmission submission) {
+        return service.submit(jwt.getSubject(), username(jwt), submission);
+    }
+
+    static String username(Jwt jwt) {
+        return Objects.requireNonNullElse(jwt.getClaimAsString("preferred_username"), jwt.getSubject());
     }
 
     @GetMapping("/mine")
@@ -57,12 +56,6 @@ class CreditController {
     CreditView decide(@PathVariable UUID reference, @AuthenticationPrincipal Jwt jwt,
                       @Valid @RequestBody Decision decision) {
         return service.decide(reference, decision.outcome(), decision.reason(), jwt.getSubject());
-    }
-
-    record Submission(
-            @NotNull @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal amount,
-            @NotNull @Positive Integer durationMonths
-    ) {
     }
 
     record Decision(@NotNull CreditStatus outcome, @NotBlank @Size(max = 500) String reason) {

@@ -14,6 +14,8 @@ interface CreditRepository extends JpaRepository<CreditRequest, UUID> {
 
     Optional<CreditRequest> findByReferenceAndClientSubject(UUID reference, String clientSubject);
 
+    Optional<CreditRequest> findByTelegramSubmissionIdAndClientSubject(UUID telegramSubmissionId, String clientSubject);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CreditRequest> findForDecisionByReference(UUID reference);
 }

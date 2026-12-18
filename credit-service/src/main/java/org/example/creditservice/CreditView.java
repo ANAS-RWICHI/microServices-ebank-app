@@ -9,6 +9,7 @@ record CreditView(
         String clientUsername,
         BigDecimal amount,
         int durationMonths,
+        String channel,
         Instant submittedAt,
         CreditStatus status,
         String reason,

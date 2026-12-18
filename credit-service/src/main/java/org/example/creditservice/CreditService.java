@@ -1,6 +1,6 @@
 package org.example.creditservice;
 
-import java.math.BigDecimal;
+import jakarta.validation.Validator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -11,14 +11,30 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class CreditService {
     private final CreditRepository credits;
+    private final Validator validator;
 
-    CreditService(CreditRepository credits) {
+    CreditService(CreditRepository credits, Validator validator) {
         this.credits = credits;
+        this.validator = validator;
     }
 
     @Transactional
-    CreditView submit(String clientSubject, String clientUsername, BigDecimal amount, int durationMonths) {
-        return credits.save(new CreditRequest(clientSubject, clientUsername, amount, durationMonths)).toView();
+    CreditView submit(String clientSubject, String clientUsername, CreditSubmission submission) {
+        return save(clientSubject, clientUsername, submission, null);
+    }
+
+    @Transactional
+    CreditView submitTelegram(String clientSubject, String clientUsername, CreditSubmission submission, UUID submissionId) {
+        return credits.findByTelegramSubmissionIdAndClientSubject(submissionId, clientSubject)
+                .map(CreditRequest::toView)
+                .orElseGet(() -> save(clientSubject, clientUsername, submission, submissionId));
+    }
+
+    private CreditView save(String clientSubject, String clientUsername, CreditSubmission submission, UUID telegramSubmissionId) {
+        if (!validator.validate(submission).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a positive amount and whole number of months.");
+        }
+        return credits.save(new CreditRequest(clientSubject, clientUsername, submission, telegramSubmissionId)).toView();
     }
 
     @Transactional(readOnly = true)
