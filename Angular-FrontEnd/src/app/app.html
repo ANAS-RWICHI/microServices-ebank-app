@@ -5,9 +5,11 @@
       <a routerLink="/credits" routerLinkActive="active" ariaCurrentWhenActive="page">
         <i aria-hidden="true" class="bi bi-credit-card"></i>Credit requests
       </a>
-      <a routerLink="/account" routerLinkActive="active" ariaCurrentWhenActive="page">
-        <i aria-hidden="true" class="bi bi-wallet2"></i>Accounts
-      </a>
+      @if (auth.user()?.advisor || auth.user()?.client) {
+        <a routerLink="/account" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <i aria-hidden="true" class="bi bi-wallet2"></i>{{ auth.user()?.advisor ? 'Client accounts' : 'My accounts' }}
+        </a>
+      }
     </nav>
     <div class="actions">
       <button class="help" (click)="guide.showModal()" aria-label="Help" title="Help">

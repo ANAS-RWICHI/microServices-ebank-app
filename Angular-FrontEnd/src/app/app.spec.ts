@@ -4,7 +4,7 @@ import { App } from './app';
 import { CreditAuth } from './credit/credit-auth';
 
 describe('E-Bank navigation', () => {
-  it('shows accounts, credit requests and sign-in to guests', async () => {
+  it('keeps the account directory out of guest navigation', async () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -15,7 +15,7 @@ describe('E-Bank navigation', () => {
     fixture.detectChanges();
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('nav a[href="/credits"]')?.textContent).toContain('Credit requests');
-    expect(page.querySelector('nav a[href="/account"]')?.textContent).toContain('Accounts');
+    expect(page.querySelector('nav a[href="/account"]')).toBeNull();
     expect(page.querySelector('header')?.textContent).toContain('Sign in');
   });
 });

@@ -3,7 +3,12 @@ label { position:relative; width:280px; flex:1 }
 label i { position:absolute; top:50%; transform:translateY(-50%); left:14px; color:var(--muted) }
 input { padding-left:39px }
 tr > :last-child { text-align:right; font-weight:650 }
-tbody th { font-size:13px; font-weight:500 }
+.owner { display:flex; gap:12px; align-items:center; font-size:16px; font-weight:650 }
+.symbol { border-radius:50%; font-size:17px; flex:none }
+small { display:block; color:var(--muted); font-size:13px; font-weight:400 }
+.account-id { width:25% }
+summary { cursor:pointer; font-family:monospace; font-size:14px }
+code { display:block; margin-top:6px; max-width:20em; user-select:all }
 .type { display:inline-flex; gap:8px; align-items:center; font-weight:600; color:var(--teal) }
 @media(max-width:850px){
   .tools { width:100% }
@@ -14,5 +19,7 @@ tbody th { font-size:13px; font-weight:500 }
   td,th { border:0; padding:0; grid-column:1/-1 }
   td[data-label] { display:flex; justify-content:space-between }
   td[data-label]::before { content:attr(data-label); color:var(--muted); font-weight:400 }
-  tbody th { color:var(--muted) }
+  .account-id { width:100% }
+  details { text-align:right; max-width:65% }
+  tbody th { margin-bottom:6px }
 }

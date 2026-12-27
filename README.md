@@ -1,6 +1,6 @@
 # eBank Microservices App
 
-A small banking platform built with **Spring Boot 4 / Spring Cloud** microservices. It has an **Angular** frontend and an **AI assistant**: a Gemini-powered agent that manages customers and accounts through **MCP tools**, which you can use over REST or as a **Discord bot**.
+A small banking platform built with **Spring Boot 4 / Spring Cloud** microservices. It has an **Angular** frontend, a Telegram credit bot and a Gemini assistant for customer information over REST or Discord.
 
 ## Credit request demo
 
@@ -141,7 +141,7 @@ The screenshots use fictional data. The Angular screens, authentication, credit 
                                                          │  customers (H2)  │
                                                          └───────▲──────────┘
  ┌──────────────┐        ┌──────────────────────┐   MCP (streamable HTTP)
- │   Discord    │───────▶│      ebank-bot       │──────────┴──▶ both services
+ │   Discord    │───────▶│      ebank-bot       │─────────────────┘
  │  / REST /chat│        │  :8058  Gemini agent │
  └──────────────┘        └──────────────────────┘
 ```
@@ -152,7 +152,7 @@ The screenshots use fictional data. The Angular screens, authentication, credit 
 | `gateway-service` | 9999 | Spring Cloud Gateway with discovery-based routes and CORS for the Angular dev server |
 | `customer-service` | 8088 | Customers CRUD (JPA + H2). Exposes MCP tools. |
 | `ebank-service` | 8057 | Bank accounts (JPA + H2). Fetches each account's customer via OpenFeign. Exposes MCP tools. |
-| `ebank-bot` | 8058 | Spring AI agent (Google Gemini) using both services' MCP tools, served over REST and Discord |
+| `ebank-bot` | 8058 | Spring AI agent (Google Gemini) using customer-service MCP tools, served over REST and Discord |
 | `Angular-FrontEnd` | 4200 | Angular 21 + Bootstrap 5 UI that lists accounts through the gateway |
 
 ## Tech stack
@@ -229,7 +229,9 @@ Then start the frontend:
 cd Angular-FrontEnd && npm install && npm start
 ```
 
-Open <http://localhost:4200/account>.
+Start Keycloak with `docker compose up -d keycloak` from the repository root. Sign in at <http://localhost:4200/credits> and select **My accounts** or **Client accounts**.
+
+For the local demo, the account service maps the signed Keycloak username to a seeded customer using `accounts.owners` in its application properties. The demo login `client-demo` sees John’s three accounts and `client-two` sees Jane’s three. Unmapped clients see an empty list. The advisor can search all nine accounts by name, ID or type. Expand an account ID to read its full value. The in-memory bank accounts are regenerated on each account service restart.
 
 The Eureka dashboard is at <http://localhost:8761>. Wait until `EBANK-SERVICE` and `CUSTOMER-SERVICE` show as registered before you call them through the gateway.
 
@@ -244,12 +246,13 @@ Routes are generated from Eureka service IDs: `/{SERVICE-ID}/**`.
 | GET | `/CUSTOMER-SERVICE/customers` | List customers |
 | GET | `/CUSTOMER-SERVICE/customers/{id}` | Get a customer |
 | POST | `/CUSTOMER-SERVICE/customers` | Create a customer |
-| GET | `/EBANK-SERVICE/accounts` | List accounts (with their customer) |
-| GET | `/EBANK-SERVICE/accounts/{id}` | Get an account |
-| GET | `/EBANK-SERVICE/accounts/customer/{customerId}` | Get a customer's account |
-| POST | `/EBANK-SERVICE/accounts` | Create an account |
+| GET | `/EBANK-SERVICE/accounts/mine` | Client’s own accounts |
+| GET | `/EBANK-SERVICE/accounts` | Advisor directory with client names |
+| GET | `/EBANK-SERVICE/accounts/{id}` | Account owner or advisor |
+| GET | `/EBANK-SERVICE/accounts/customer/{customerId}` | Advisor lookup by customer |
+| POST | `/EBANK-SERVICE/accounts` | Advisor only |
 
-Each service also has Swagger UI at `/swagger-ui.html` and an H2 console at `/h2-console`.
+The account service exposes Swagger UI at `/swagger-ui.html`. Its H2 console is disabled.
 
 ### AI assistant (`http://localhost:8058`)
 
@@ -257,11 +260,11 @@ Each service also has Swagger UI at `/swagger-ui.html` and an H2 console at `/h2
 curl "http://localhost:8058/chat?query=list%20all%20customers"
 ```
 
-In Discord, mention the bot or DM it, for example: `@YourBot show me all bank accounts`.
+In Discord, mention the bot or DM it, for example `@YourBot list customers`.
 
 ### MCP tools
 
-The agent calls these tools over MCP (streamable HTTP at `/mcp` on each service):
+Both services expose MCP at `/mcp`. Account tools require a Keycloak advisor token. The shared Discord and REST assistant has no advisor identity and connects only to the customer service. Telegram uses separate credit tools and credentials.
 
 | Service | Tools |
 |---|---|
@@ -283,4 +286,4 @@ microServices-ebank-app/
 ## Notes
 
 - Both services use **in-memory H2**, so their data resets on every restart. Sample data is seeded at startup by a `CommandLineRunner`.
-- `ebank-bot` fails to start if `customer-service` or `ebank-service` is down, because its MCP clients connect at startup.
+- `ebank-bot` needs `customer-service` to be running when its MCP client connects at startup.

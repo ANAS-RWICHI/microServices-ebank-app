@@ -4,6 +4,7 @@ import { DatePipe, DecimalPipe, TitleCasePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { Account } from './account.model';
+import { CreditAuth } from '../credit/credit-auth';
 
 @Component({
   selector: 'app-account',
@@ -13,6 +14,7 @@ import { Account } from './account.model';
 })
 export class Accounts implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly auth = inject(CreditAuth);
   private readonly accounts = signal<Account[]>([]);
   protected readonly loading = signal(false);
   protected readonly failed = signal(false);
@@ -20,7 +22,7 @@ export class Accounts implements OnInit {
   protected readonly filtered = computed(() => {
     const query = this.search().trim().toLowerCase();
     return this.accounts().filter(account =>
-      [account.id, account.customerId, account.type].some(value =>
+      [account.customer?.name, account.id, account.customerId, account.type].some(value =>
         String(value ?? '').toLowerCase().includes(query)));
   });
 
@@ -29,11 +31,14 @@ export class Accounts implements OnInit {
   }
 
   protected async refresh(): Promise<void> {
+    const user = this.auth.user();
+    if (!user?.advisor && !user?.client) return;
     this.loading.set(true);
     this.failed.set(false);
     try {
-      this.accounts.set(await firstValueFrom(
-        this.http.get<Account[]>('http://localhost:9999/EBANK-SERVICE/accounts')));
+      const url = 'http://localhost:9999/EBANK-SERVICE/accounts' + (user.advisor ? '' : '/mine');
+      const headers = { Authorization: `Bearer ${await this.auth.accessToken()}` };
+      this.accounts.set(await firstValueFrom(this.http.get<Account[]>(url, { headers })));
     } catch {
       this.failed.set(true);
     } finally {

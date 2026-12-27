@@ -1,54 +1,73 @@
-<header class="hero compact">
-  <h1>Accounts</h1>
-  <p>Find account balances, opening dates and customer IDs.</p>
-</header>
-<section class="panel">
-  <div class="section-head">
-    <h2>Account directory</h2>
-    <div class="inline tools">
-      <label>
-        <i class="bi bi-search" aria-hidden="true"></i>
-        <input type="search" aria-label="Search by account ID, customer ID or type"
-          placeholder="Search by ID or type" [ngModel]="search()" (ngModelChange)="search.set($event)">
-      </label>
-      <button class="icon-button" [disabled]="loading()" (click)="refresh()" aria-label="Refresh accounts" title="Refresh accounts">
-        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-      </button>
+@if (!auth.user()?.advisor && !auth.user()?.client) {
+  <header class="hero compact">
+    <h1>Accounts</h1>
+    <p>{{ auth.user() ? 'Your role does not have access to accounts.' : 'Sign in to view your accounts.' }}</p>
+  </header>
+} @else {
+  <header class="hero compact">
+    <h1>{{ auth.user()?.advisor ? 'Client accounts' : 'My accounts' }}</h1>
+    <p>{{ auth.user()?.advisor ? 'Find a client and review their bank accounts.' : 'Check your balances and account details.' }}</p>
+  </header>
+  <section class="panel">
+    <div class="section-head">
+      <h2>{{ auth.user()?.advisor ? 'Account directory' : 'Account balances' }}</h2>
+      <div class="inline tools">
+        <label>
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input type="search" aria-label="Search by client name, ID or type"
+            placeholder="Search by name, ID or type" [ngModel]="search()" (ngModelChange)="search.set($event)">
+        </label>
+        <button class="icon-button" [disabled]="loading()" (click)="refresh()" aria-label="Refresh accounts" title="Refresh accounts">
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
-  </div>
-  @if (loading()) {
-    <p role="status">Loading accounts…</p>
-  } @else if (failed()) {
-    <div role="alert" class="section-head">
-      Accounts are unavailable. Check the account service and try again.
-      <button class="button outline" (click)="refresh()">Retry</button>
-    </div>
-  } @else if (filtered().length) {
-    <div class="table-wrap">
-      <table aria-label="Bank accounts">
-        <thead>
-          <tr>
-            <th scope="col">Account ID</th>
-            <th scope="col">Type</th>
-            <th scope="col">Opened</th>
-            <th scope="col">Customer ID</th>
-            <th scope="col">Balance</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (account of filtered(); track account.id) {
+    @if (loading()) {
+      <p role="status">Loading accounts…</p>
+    } @else if (failed()) {
+      <div role="alert" class="section-head">
+        Accounts are unavailable. Check the account service and try again.
+        <button class="button outline" (click)="refresh()">Retry</button>
+      </div>
+    } @else if (filtered().length) {
+      <div class="table-wrap">
+        <table aria-label="Bank accounts">
+          <thead>
             <tr>
-              <th scope="row" class="break">{{ account.id }}</th>
-              <td><span class="type"><i class="bi bi-wallet2" aria-hidden="true"></i>{{ account.type | titlecase }}</span></td>
-              <td data-label="Opened">{{ account.createdAt | date:'mediumDate' }}</td>
-              <td data-label="Customer ID">{{ account.customerId }}</td>
-              <td data-label="Balance">{{ account.balance | number:'1.2-2' }}</td>
+              <th scope="col">Client</th>
+              <th scope="col">Type</th>
+              <th scope="col">Account ID</th>
+              <th scope="col">Opened</th>
+              <th scope="col">Balance</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  } @else {
-    <p role="status" class="empty">{{ search().trim() ? 'No accounts match this search.' : 'No accounts yet.' }}</p>
-  }
-</section>
+          </thead>
+          <tbody>
+            @for (account of filtered(); track account.id) {
+              <tr>
+                <th scope="row">
+                  <div class="owner">
+                    <span aria-hidden="true" class="symbol">{{ account.customer?.name?.charAt(0) || '–' }}</span>
+                    <div class="break">{{ account.customer?.name || 'Name unavailable' }}
+                      <small>Client #{{ account.customerId }}</small>
+                    </div>
+                  </div>
+                </th>
+                <td><span class="type"><i class="bi bi-wallet2" aria-hidden="true"></i>{{ account.type | titlecase }}</span></td>
+                <td data-label="Account ID" class="account-id">
+                  <details>
+                    <summary>{{ account.id?.slice(0, 8) }}</summary>
+                    <code class="break">{{ account.id }}</code>
+                  </details>
+                </td>
+                <td data-label="Opened">{{ account.createdAt | date:'mediumDate' }}</td>
+                <td data-label="Balance">{{ account.balance | number:'1.2-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p role="status" class="empty">{{ search().trim() ? 'No accounts match this search.' : 'No accounts yet.' }}</p>
+    }
+  </section>
+}

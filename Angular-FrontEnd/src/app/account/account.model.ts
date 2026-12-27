@@ -3,7 +3,8 @@ export interface Account {
   balance?: number;
   createdAt?: Date;
   type?: string;
-  customerId?: string;
+  customerId?: number;
+  customer?: { name?: string } | null;
 }
 
 export enum RequestStatus {
