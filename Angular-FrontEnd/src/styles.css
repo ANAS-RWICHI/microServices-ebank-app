@@ -59,7 +59,7 @@ code { font-size:.95em; color:var(--teal) }
 .hero h1 { font-size:clamp(40px,4.6vw,62px); letter-spacing:-.047em; line-height:1.06 }
 .hero p { font-size:clamp(16px,1.4vw,19px); max-width:min(47%,426px); color:#cee0ea; margin:17px 0 30px; line-height:1.55 }
 .hero.compact { padding:34px 40px; min-height:154px; margin-bottom:24px; border-radius:20px }
-.hero.compact::after { width:36%; inset:-25% 0 auto auto; height:172%; transform:rotate(6deg) }
+.hero.compact::after { width:36%; inset:-6% 0 auto auto; height:155%; transform:rotate(6deg) }
 .compact h1 { font-size:clamp(30px,3.5vw,42px) }
 .compact p { font-size:16px; margin:9px 0 0; max-width:65% }
 .panel { border-radius:18px; border:1px solid var(--line); padding:26px; background:white; box-shadow:0 3px 8px #132f4204; min-width:0 }

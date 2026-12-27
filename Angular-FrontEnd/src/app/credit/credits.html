@@ -70,7 +70,7 @@
                   }
                 </div>
               </div>
-              <p class="break reference">Reference · {{ request.reference }}</p>
+              <p class="break reference">Reference · <span>{{ request.reference }}</span></p>
               @if (request.reason) { <p class="break"><strong>Decision reason</strong> · {{ request.reason }}</p> }
               @if (deciding()?.reference === request.reference && request.status === 'PENDING') {
                 <div class="decision">
