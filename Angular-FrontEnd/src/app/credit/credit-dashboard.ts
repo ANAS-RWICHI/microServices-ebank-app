@@ -6,40 +6,50 @@ import { CreditRequest } from './credit-api';
 @Component({
   selector: 'app-credit-dashboard',
   imports: [FormsModule, DecimalPipe],
+  styles: `
+    .dates { display:flex; gap:14px; flex-wrap:wrap }
+    .dates label { flex:1 }
+    input { min-height:38px; padding:6px 10px }
+    dl { display:grid; grid-template-columns:repeat(4,1fr); gap:12px }
+    dl div { padding:16px; border-radius:12px; color:var(--muted); background:var(--paper) }
+    dt { font-size:14px; font-weight:550 }
+    dt i { margin-right:6px }
+    dd { font-size:26px; font-weight:650; color:var(--ink) }
+    .bi-hourglass { color:#9b6205 }
+    .bi-check-circle { color:var(--teal) }
+    .bi-x-circle { color:#bd4759 }
+    @media(max-width:780px) {
+      dl { grid-template-columns:repeat(2,1fr) }
+      .dates { width:100% }
+      .dates label { min-width:132px }
+      dl div { padding:12px }
+      dd { font-size:22px }
+    }
+  `,
   template: `
-    <section class="card mb-4" aria-labelledby="dashboard-heading">
-      <div class="card-body">
-        <h2 class="h5 mb-3" id="dashboard-heading">Advisor dashboard</h2>
-        <div class="row g-3 mb-3">
-          <div class="col-sm-6 col-lg-3">
-            <label class="form-label" for="submitted-from">Submitted from</label>
-            <input class="form-control" type="date" id="submitted-from" [ngModel]="from()" (ngModelChange)="from.set($event)">
-          </div>
-          <div class="col-sm-6 col-lg-3">
-            <label class="form-label" for="submitted-through">Submitted through</label>
-            <input class="form-control" type="date" id="submitted-through" [ngModel]="through()" (ngModelChange)="through.set($event)">
-          </div>
+    <section class="panel" aria-labelledby="dashboard-heading">
+      <div class="section-head">
+        <h2 id="dashboard-heading">Request overview</h2>
+        <div class="dates">
+          <label>Submitted from<input type="date" id="submitted-from" [ngModel]="from()" (ngModelChange)="from.set($event)"></label>
+          <label>Submitted through<input type="date" id="submitted-through" [ngModel]="through()" (ngModelChange)="through.set($event)"></label>
         </div>
-        @if (invalidRange()) {
-          <p role="alert">The end date must be on or after the start date.</p>
-        } @else {
-          <dl class="row row-cols-2 row-cols-md-4 g-3 mb-0">
-            <div class="col"><dt>Pending</dt><dd class="h4 mb-0">{{ metrics().pending }}</dd></div>
-            <div class="col"><dt>Accepted</dt><dd class="h4 mb-0">{{ metrics().accepted }}</dd></div>
-            <div class="col"><dt>Rejected</dt><dd class="h4 mb-0">{{ metrics().rejected }}</dd></div>
-            <div class="col">
-              <dt>Average time to decision</dt>
-              <dd class="h4 mb-0">
-                @if (metrics().average !== null) {
-                  {{ metrics().average | number:'1.0-2' }} min
-                } @else {
-                  —
-                }
-              </dd>
-            </div>
-          </dl>
-        }
       </div>
+      @if (invalidRange()) {
+        <p role="alert">The end date must be on or after the start date.</p>
+      } @else {
+        <dl>
+          <div><dt><i aria-hidden="true" class="bi bi-hourglass"></i>Pending</dt><dd>{{ metrics().pending }}</dd></div>
+          <div><dt><i aria-hidden="true" class="bi bi-check-circle"></i>Accepted</dt><dd>{{ metrics().accepted }}</dd></div>
+          <div><dt><i aria-hidden="true" class="bi bi-x-circle"></i>Rejected</dt><dd>{{ metrics().rejected }}</dd></div>
+          <div>
+            <dt><i aria-hidden="true" class="bi bi-clock"></i>Avg. decision time</dt>
+            <dd>
+              @if (metrics().average !== null) { {{ metrics().average | number:'1.0-2' }} min } @else { — }
+            </dd>
+          </div>
+        </dl>
+      }
     </section>
   `,
 })

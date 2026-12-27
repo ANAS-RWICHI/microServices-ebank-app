@@ -5,32 +5,39 @@ import { CreditApi, CreditNotification } from './credit-api';
 @Component({
   selector: 'app-credit-notifications',
   imports: [DatePipe],
+  styles: `
+    ul { list-style:none; padding:0; max-height:380px; overflow:auto }
+    li { display:grid; gap:6px; padding:14px 0; border-top:1px solid var(--line) }
+    li:last-child { padding-bottom:0 }
+    small { color:var(--muted) }
+    .symbol { width:36px; height:36px; font-size:18px }
+  `,
   template: `
-    <section class="card mb-4" aria-labelledby="notifications-heading">
-      <div class="card-body">
-        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-          <h2 class="h5 mb-0" id="notifications-heading">Credit notifications</h2>
-          <button class="btn btn-sm btn-outline-secondary" type="button" (click)="refresh()" [disabled]="loading()">
-            Refresh notifications
-          </button>
-        </div>
-        @if (error()) {
-          <p class="mb-0" role="alert">{{ error() }}</p>
-        } @else if (loading()) {
-          <p class="mb-0" role="status">Loading notifications…</p>
-        } @else {
-          <ul class="list-group list-group-flush">
-            @for (item of notifications(); track item.eventId) {
-              <li class="list-group-item px-0 text-break">
-                Request {{ item.reference }} was {{ item.status.toLowerCase() }}.
-                <span class="d-block small text-body-secondary">{{ item.decidedAt | date:'medium' }}</span>
-              </li>
-            } @empty {
-              <li class="list-group-item px-0">No credit notifications yet.</li>
-            }
-          </ul>
-        }
+    <section class="panel" aria-labelledby="notifications-heading">
+      <div class="section-head">
+        <h2 class="inline" id="notifications-heading"><i aria-hidden="true" class="symbol bi bi-bell"></i>Notifications</h2>
+        <button class="icon-button" type="button" (click)="refresh()" [disabled]="loading()"
+                aria-label="Refresh notifications" title="Refresh notifications">
+          <i aria-hidden="true" class="bi bi-arrow-clockwise"></i>
+        </button>
       </div>
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+      } @else if (loading()) {
+        <p role="status">Loading notifications…</p>
+      } @else {
+        <ul>
+          @for (item of notifications(); track item.eventId) {
+            <li>
+              <strong>Request {{ item.status.toLowerCase() }}</strong>
+              <small class="break">{{ item.reference }}</small>
+              <small>{{ item.decidedAt | date:'medium' }}</small>
+            </li>
+          } @empty {
+            <li><p>No notifications yet. Decisions from your advisor will appear here.</p></li>
+          }
+        </ul>
+      }
     </section>
   `,
 })

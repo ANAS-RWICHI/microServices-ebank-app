@@ -1,31 +1,50 @@
-<nav class="navbar navbar-expand-md navbar-dark bg-primary shadow-sm">
-  <div class="container">
-    <a class="navbar-brand fw-semibold" routerLink="/">
-      <i class="bi bi-bank2 me-2"></i>Ebank
-    </a>
-
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
-            aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
-      <span class="navbar-toggler-icon"></span>
-    </button>
-
-    <div class="collapse navbar-collapse" id="mainNav">
-      <ul class="navbar-nav ms-auto">
-        <li class="nav-item">
-          <a class="nav-link" routerLink="/account" routerLinkActive="active" ariaCurrentWhenActive="page">
-            <i class="bi bi-person-circle me-1"></i>Account
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" routerLink="/credits" routerLinkActive="active" ariaCurrentWhenActive="page">
-            Credit requests
-          </a>
-        </li>
-      </ul>
+<header class="topbar">
+  <div class="wrap bar">
+    <a class="brand" routerLink="/"><img src="/ebank.svg" width="35" height="35" alt="">E-Bank</a>
+    <nav aria-label="Main">
+      <a routerLink="/credits" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <i aria-hidden="true" class="bi bi-credit-card"></i>Credit requests
+      </a>
+      <a routerLink="/account" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <i aria-hidden="true" class="bi bi-wallet2"></i>Accounts
+      </a>
+    </nav>
+    <div class="actions">
+      <button class="help" (click)="guide.showModal()" aria-label="Help" title="Help">
+        <i aria-hidden="true" class="bi bi-question-circle"></i><span>Help</span>
+      </button>
+      @if (auth.user(); as user) {
+        <span class="identity"><i aria-hidden="true" class="bi bi-person-circle"></i>{{ user.username }}</span>
+        <button class="button outline" (click)="changeSession()" aria-label="Sign out" title="Sign out">
+          <i aria-hidden="true" class="bi bi-box-arrow-right"></i><span>Sign out</span>
+        </button>
+      } @else {
+        <button class="button dark" [disabled]="auth.unavailable()" (click)="changeSession()">
+          <i aria-hidden="true" class="bi bi-box-arrow-in-right"></i>Sign in
+        </button>
+      }
     </div>
   </div>
-</nav>
-
-<main class="container py-4">
-  <router-outlet></router-outlet>
+</header>
+<main class="wrap">
+  @if (authError()) { <p role="alert">Could not connect to sign-in. Please try again.</p> }
+  <router-outlet />
 </main>
+<footer class="wrap">
+  <span>© 2026 E-Bank</span>
+  <span><i aria-hidden="true" class="bi bi-shield-lock"></i> Sign-in secured by Keycloak</span>
+</footer>
+<dialog #guide aria-labelledby="guide-title">
+  <div class="section-head">
+    <h2 id="guide-title">Credit request help</h2>
+    <button class="icon-button" aria-label="Close help" (click)="guide.close()"><i aria-hidden="true" class="bi bi-x-lg"></i></button>
+  </div>
+  <h3>How do I apply?</h3>
+  <p>Sign in as a client. Enter the amount and duration, review the details and confirm. Save the reference in My requests.</p>
+  <h3>Where can I see the decision?</h3>
+  <p>Refresh My requests to see the status and the advisor’s reason. Decisions also appear in Notifications.</p>
+  <h3>Can I use Telegram?</h3>
+  <p>When linking is available, select Link Telegram and press Start in the bot. Return here to refresh and confirm your identity. Send <code>/credit</code> to apply or <code>/status</code> followed by your reference to check a request.</p>
+  <h3>How do I review requests?</h3>
+  <p>Sign in as an advisor and select Decide on a pending request. Enter your reason before accepting or rejecting. Decisions are final.</p>
+</dialog>

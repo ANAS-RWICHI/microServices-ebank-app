@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe, TitleCasePipe } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CreditApi, creditError, CreditRequest, CreditSubmission, DecisionOutcome } from './credit-api';
 import { CreditAuth } from './credit-auth';
@@ -11,11 +11,15 @@ import { CreditDashboard } from './credit-dashboard';
   selector: 'app-credits',
   imports: [FormsModule, DatePipe, DecimalPipe, TitleCasePipe, TelegramLink, CreditDashboard, CreditNotifications],
   templateUrl: './credits.html',
+  styleUrl: './credits.css',
 })
 export class Credits implements OnInit {
   protected readonly auth = inject(CreditAuth);
   private readonly api = inject(CreditApi);
   protected readonly requests = signal<CreditRequest[]>([]);
+  protected readonly status = signal('');
+  protected readonly visibleRequests = computed(() =>
+    this.requests().filter(request => !this.status() || request.status === this.status()));
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
@@ -33,10 +37,6 @@ export class Credits implements OnInit {
 
   protected async signIn(): Promise<void> {
     await this.run(() => this.auth.login());
-  }
-
-  protected async signOut(): Promise<void> {
-    await this.run(() => this.auth.logout());
   }
 
   protected async refresh(): Promise<void> {
@@ -66,6 +66,7 @@ export class Credits implements OnInit {
     }
     await this.run(async () => {
       const saved = await this.api.submit(submission);
+      this.status.set('');
       this.requests.update(requests => [saved, ...requests]);
       this.notice.set(`Submitted. Your reference is ${saved.reference}.`);
       this.review.set(null);

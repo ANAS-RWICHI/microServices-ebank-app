@@ -1,0 +1,41 @@
+:host { display:flex; flex-direction:column; min-height:100dvh }
+.topbar { background:white; border-bottom:1px solid var(--line) }
+.bar, .brand, nav, nav a, .help, .actions, .identity, footer, footer span {
+  display:flex; align-items:center; gap:9px;
+}
+.bar { min-height:80px; gap:clamp(30px,6vw,95px) }
+.bar a { text-decoration:none; color:inherit }
+.brand { font-weight:750; letter-spacing:-1.4px; font-size:26px; white-space:nowrap }
+nav { align-self:stretch; gap:32px }
+nav a, .help, .identity { font-weight:550; font-size:15px; color:#495f71 }
+nav a { height:100%; position:relative }
+nav a.active, nav a:hover, .help:hover { color:var(--teal) }
+.active:after { content:""; background:#00ae92; height:3px; position:absolute; inset:auto 0 -1px; border-radius:4px }
+nav i, .help i, .identity i { font-size:18px }
+.actions { margin-left:auto; gap:24px }
+.help { background:none; border:0; padding:8px 0 }
+.identity { border-left:1px solid var(--line); padding-left:22px; max-width:220px; overflow-wrap:anywhere }
+main { padding:36px 0 56px; flex:1 }
+footer { border-top:1px solid var(--line); padding:23px 0; justify-content:space-between; font-size:13px; color:var(--muted) }
+footer i { font-size:16px }
+dialog { border:0; padding:30px; border-radius:20px; width:min(480px,94%); color:var(--ink) }
+dialog::backdrop { background:#051e32a6 }
+dialog h3 { margin:23px 0 6px; font-size:16px }
+@media(max-width:940px){
+  .actions { gap:14px }
+  .actions span:not(.identity) { display:none }
+  .bar { gap:24px }
+  nav { gap:20px }
+}
+@media(max-width:790px){
+  .bar { flex-wrap:wrap; gap:0; padding-top:14px }
+  .identity { padding:0; border:0; font-size:13px; max-width:30vw }
+  .identity i { display:none }
+  nav { order:3; width:100%; height:54px; gap:26px }
+  nav a { font-size:14px }
+  .brand { font-size:22px; gap:5px }
+  .brand img { width:29px }
+  main { padding:20px 0 36px }
+  footer { font-size:11px }
+  .actions .button { padding-inline:12px }
+}

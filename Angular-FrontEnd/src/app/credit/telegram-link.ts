@@ -6,6 +6,11 @@ import { CreditApi, creditError, TelegramLinkStart, TelegramLinkState } from './
 @Component({
   selector: 'app-telegram-link',
   imports: [DatePipe],
+  styles: `
+    .telegram { display:flex; flex-wrap:wrap; gap:14px; align-items:center; overflow-wrap:anywhere }
+    h2 { width:100% }
+    i { font-size:30px; color:#168ac3 }
+  `,
   templateUrl: './telegram-link.html',
 })
 export class TelegramLink implements OnInit {

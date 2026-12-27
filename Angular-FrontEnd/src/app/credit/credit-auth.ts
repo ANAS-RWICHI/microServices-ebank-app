@@ -18,7 +18,7 @@ export class CreditAuth {
   async initialize(): Promise<void> {
     try {
       await this.keycloak.init({
-        onLoad: window.location.pathname === '/credits' ? 'check-sso' : undefined,
+        onLoad: 'check-sso',
         pkceMethod: 'S256',
         checkLoginIframe: false,
         redirectUri: this.redirectUri,

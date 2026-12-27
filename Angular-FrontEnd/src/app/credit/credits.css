@@ -1,0 +1,38 @@
+.guide { margin-top:40px }
+.guide h2 { font-size:28px; margin-bottom:21px }
+.guide ol { display:grid; grid-template-columns:repeat(3,1fr); gap:22px; list-style:none; padding:0 }
+.guide .symbol { height:48px; width:48px; font-size:24px; border-radius:14px }
+.guide span { font-size:16px; color:#768b9b; font-weight:600; letter-spacing:.05em }
+.guide h3 { margin-bottom:9px; font-size:20px }
+.guide p { font-size:16px }
+.client-layout { display:grid; gap:22px; grid-template-columns:minmax(0,2fr) minmax(300px,1fr) }
+.submission { display:grid; grid-template-columns:1fr 1fr auto; gap:16px; align-items:end }
+.confirm { margin-top:18px }
+article { border-top:1px solid var(--line); padding:20px 0; overflow-wrap:anywhere }
+article:last-child { padding-bottom:0 }
+article .section-head { margin-bottom:7px }
+article h3 { font-size:21px; font-variant-numeric:tabular-nums }
+article h3 span,.meta { font-size:14px; font-weight:400; color:var(--muted); letter-spacing:normal }
+.meta { margin-top:5px }
+.reference { font-size:13px; margin-bottom:6px; user-select:all }
+.badge { display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:#8a5506; background:#fff3d9; padding:5px 12px; border-radius:20px }
+.badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor }
+[data-status=ACCEPTED] { color:var(--teal); background:var(--tint) }
+[data-status=REJECTED] { color:#ad3348; background:#ffeaee }
+.decision { background:var(--paper); border-radius:14px; padding:18px; margin-top:15px }
+.decision p { margin:10px 0 16px; font-size:14px }
+select { font-size:14px; min-height:38px; padding:7px 12px }
+@media(max-width:1020px){
+  .client-layout { grid-template-columns:1fr }
+  aside { grid-template-columns:1fr 1fr }
+}
+@media(max-width:760px){
+  .guide { margin-top:30px }
+  .guide h2 { font-size:24px; margin-bottom:16px }
+  .guide ol,aside { grid-template-columns:1fr; gap:16px }
+  .guide .section-head { margin-bottom:14px }
+  .guide p { font-size:15px }
+  .submission { grid-template-columns:1fr 1fr }
+  .submission .button { grid-column:1/-1 }
+}
+@media(max-width:410px) { .submission { grid-template-columns:1fr } }
