@@ -1,7 +1,7 @@
 export interface Account {
   id?: string;
   balance?: number;
-  createdAt?: Date;
+  createdAt?: string;
   type?: string;
   customerId?: number;
   customer?: { name?: string } | null;
