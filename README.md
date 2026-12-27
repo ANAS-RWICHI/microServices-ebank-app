@@ -82,7 +82,7 @@ The launcher checks the bot username and webhook with Telegram, generates a fres
 #### Link a client and test both channels
 
 1. Sign in to Angular as a client and select **Link Telegram**. Open the generated link in Telegram and press **Start** in the bot's private chat.
-2. Back in Angular, select **Refresh Telegram link**. Check that the Telegram username or ID is yours, then select **Confirm Telegram account**. The link expires ten minutes after it was created and the first Telegram account to open it remains the candidate for that attempt.
+2. If **Start** does not work, select **Copy /start command** in Angular and send the full command privately to the bot shown there. A plain `/start` does not include your linking code. After reloading the page, use **Create a new link** if you need the command again. Return to Angular and wait a few seconds or select **Refresh Telegram link**. Check that the Telegram username or ID is yours, then select **Confirm Telegram account**. The link expires after ten minutes and only the first Telegram account to claim it can be confirmed.
 3. In Telegram, send `/credit`, enter the amount and duration, review the summary, and send `/confirm`. The bot returns the reference. Refresh the Angular list and look for the request with channel **Telegram**.
 4. Start another Telegram draft, enter an amount and duration, then send `/cancel` or leave the draft unconfirmed. Refresh Angular and verify no request was added.
 

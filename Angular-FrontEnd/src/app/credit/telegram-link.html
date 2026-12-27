@@ -20,11 +20,24 @@
             Confirm Telegram account
           </button>
         } @else if (invite(); as invitation) {
-          <p>Open Telegram and press Start, then return here and refresh. The link expires at
+          <p>Open Telegram and press Start, then return here to confirm. The link expires at
             {{ invitation.expiresAt | date:'shortTime' }}.</p>
           <a class="button" [href]="invitation.url" target="_blank" rel="noopener noreferrer">Open Telegram</a>
+          @if (manual(); as linkDetails) {
+            <div class="manual">
+              <p>Start didn’t work? Copy the full command and send it privately to
+                <strong>{{ linkDetails.bot }}</strong> in Telegram.</p>
+              <button class="button outline" type="button" (click)="copyCommand()">Copy /start command</button>
+              @if (copyStatus() === 'copied') {
+                <p role="status">Copied. Paste it into the bot chat and press Send.</p>
+              } @else if (copyStatus() === 'manual') {
+                <p role="status">Select and copy this private command.</p>
+                <code>{{ linkDetails.command }}</code>
+              }
+            </div>
+          }
         } @else if (link.expiresAt) {
-          <p>Press Start in Telegram, then refresh to confirm your account.</p>
+          <p>Waiting for Telegram. Create a new link if you need the private /start command again.</p>
         }
         <button class="button outline" type="button" (click)="refresh()" [disabled]="busy()">Refresh Telegram link</button>
         <button class="button" type="button" (click)="start()" [disabled]="busy()">
