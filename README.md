@@ -97,13 +97,21 @@ Dans **My accounts**, un client ne voit que ses comptes. Dans **Client accounts*
 
 Lors de la démonstration locale avec le bot connecté à Telegram, nous avons observé dans Kafka un dépôt `ANGULAR` et un dépôt `TELEGRAM`. Pour chacun, la clé du message correspondait à la référence du dossier. Ce contrôle permet de vérifier que les deux interfaces alimentent le même service de crédit.
 
-Ces captures proviennent de la première version de l’interface et utilisent des données fictives. La conversation illustrée a été réalisée avec un serveur de test de l’API Telegram. Le lanceur fourni permet de reproduire le parcours avec un vrai bot.
+Les captures ci-dessous reprennent les données fictives d’un même essai dans l’interface actuelle. La référence qui commence par `a973798c` permet de suivre la demande Telegram du dépôt à la décision.
 
-| Vue du conseiller | Vue du client |
-|---|---|
-| [![Indicateurs et demandes des deux canaux](docs/screenshots/advisor-dashboard.jpg)](docs/screenshots/advisor-dashboard.jpg) | [![Statut des demandes et notification de décision](docs/screenshots/client-credit.jpg)](docs/screenshots/client-credit.jpg) |
+#### Espace client
 
-[Voir la confirmation et le suivi dans la conversation de test](docs/screenshots/telegram-status.jpg)
+John retrouve ses deux demandes. Celle de 3 500,50 déposée sur le site est en attente. Celle de 4 800,25 déposée depuis Telegram a été acceptée. La notification reprend la référence du dossier.
+
+![Espace client avec les deux demandes, le motif de la décision et le compte Telegram associé](docs/screenshots/client-credit.jpg)
+
+#### Tableau de bord du conseiller
+
+Le conseiller voit les deux dossiers de `client-demo` dans la même file. Les indicateurs affichent une demande acceptée et une en attente. Le bouton **Decide** reste disponible pour cette dernière.
+
+![Tableau de bord du conseiller avec les indicateurs, les canaux de dépôt et la demande à traiter](docs/screenshots/advisor-dashboard.jpg)
+
+La [conversation de test](docs/screenshots/telegram-status.jpg) montre la confirmation, la référence et le statut final. Cet essai utilisait un serveur de test de l’API Telegram.
 
 ## Installation
 
