@@ -1,289 +1,219 @@
-# eBank Microservices App
+# E-Bank — Demandes de crédit depuis Angular et Telegram
 
-A small banking platform built with **Spring Boot 4 / Spring Cloud** microservices. It has an **Angular** frontend, a Telegram credit bot and a Gemini assistant for customer information over REST or Discord.
+Ce projet complète une application bancaire en microservices. Un client peut déposer une demande de crédit sur le site Angular ou dans une conversation privée avec un bot Telegram. Un conseiller examine le dossier et motive sa décision. Le client retrouve ensuite la réponse dans son espace personnel et peut interroger le bot avec la référence du dossier.
 
-## Credit request demo
+**Le point central du projet est l’identité du demandeur.** Une même personne peut utiliser deux interfaces, mais le service de crédit doit toujours savoir à quel client rattacher la demande. Nous avons donc centralisé la validation, l’attribution des références et les décisions dans un seul microservice.
 
-The final credit workflow supports Angular and Telegram submissions, server-side Keycloak roles, an advisor dashboard, and decision notifications delivered through Kafka. The selected extension is **credit status through Telegram**. [Architecture diagram](docs/architecture.md)
+[Schéma d’architecture détaillé](docs/architecture.md) · [Démonstration](#démonstration) · [Installation](#installation) · [Tests](#tests)
 
-Start Docker Desktop and use JDK 21. From the repository root, run these commands in separate PowerShell terminals:
+## Du dépôt à la décision
 
-| Component | Command |
-|---|---|
-| Keycloak on port 8090 and Kafka on port 9092 | `docker compose up -d keycloak kafka` |
-| Eureka on port 8761 | `.\mvnw.cmd -f discovery-service/pom.xml spring-boot:run` |
-| Gateway on port 9999 | `.\mvnw.cmd -f gateway-service/pom.xml spring-boot:run` |
-| Credit service on port 8059 | `cd credit-service` then `..\mvnw.cmd spring-boot:run` |
-| Notification service on port 8060 | `cd notification-service` then `..\mvnw.cmd spring-boot:run` |
-| Angular on port 4200 | `cd Angular-FrontEnd` then `npm ci` and `npm start` |
+Prenons le cas de John, qui utilise le compte fictif `client-demo`. Il dépose une première demande sur le site, puis une seconde depuis Telegram. Le conseiller doit retrouver les deux dossiers dans la même file, chacun avec sa référence et son canal d’origine.
 
-On macOS or Linux, use `./mvnw` from the root and `../mvnw` inside each service directory. Wait until `CREDIT-SERVICE` and `NOTIFICATION-SERVICE` appear in [Eureka](http://localhost:8761), then open [Credit requests](http://localhost:4200/credits). Start the Telegram worker as described below to exercise both submission channels.
-
-Keycloak imports the `ebank` realm on first startup. These accounts are for the local demo and all use the password `CreditDemo2026!`.
-
-| Username | Role |
-|---|---|
-| `client-demo` | Submit and view own credit requests |
-| `client-two` | Second client to check ownership |
-| `advisor-demo` | View and decide credit requests |
-
-1. Sign in as `client-demo`, enter a positive amount and a whole number of months, review, and confirm. Copy the reference and verify the request is pending.
-2. Sign out, then sign in as `advisor-demo`. Open the request, enter a reason, and accept or reject it. Submit another request to exercise the other decision.
-3. Sign back in as `client-demo` and verify the final status and reason. Sign in as `client-two` and verify the request is absent.
-
-Angular sends an access token from Keycloak to the existing gateway. The credit service validates the issuer and audience and uses the token subject as the client identity. It stores requests in a separate file-backed H2 database at `credit-service/data/credit.mv.db` when launched from the module directory.
-
-| Method | Gateway path | Role |
+| Étape | Depuis Angular | Depuis Telegram |
 |---|---|---|
-| POST | `/CREDIT-SERVICE/credits` | Client |
-| GET | `/CREDIT-SERVICE/credits/mine` | Client |
-| GET | `/CREDIT-SERVICE/credits/mine/{reference}` | Client who owns the request |
-| GET | `/CREDIT-SERVICE/credits` | Advisor |
-| POST | `/CREDIT-SERVICE/credits/{reference}/decision` | Advisor |
-| GET | `/NOTIFICATION-SERVICE/notifications` | Client who owns the notifications |
+| Identification | John se connecte avec Keycloak. | Depuis sa session Angular, John associe son compte Telegram et confirme son identité. |
+| Saisie | Il renseigne le montant et la durée dans un formulaire. | Il envoie `/credit` et répond aux deux questions du bot. |
+| Confirmation | Il relit le récapitulatif et clique sur **Confirm submission**. | Il envoie `/confirm` après le récapitulatif. La commande `/cancel` supprime le brouillon. |
+| Enregistrement | Angular appelle l’API REST via la passerelle. | Le bot appelle l’outil MCP `submit_telegram_credit`. |
+| Résultat | Le site affiche la référence et le statut `PENDING`. | Le bot renvoie la référence. La demande apparaît aussi dans **My requests**. |
 
-Run `./mvnw -f credit-service/pom.xml test` (or `.\mvnw.cmd` on Windows) to verify server-side role restrictions, ownership, validation, and decision persistence within the request lifecycle.
+Le [service de crédit](credit-service/src/main/java/org/example/creditservice/CreditService.java) contrôle le montant et la durée pour les deux canaux. Il attribue une référence unique à chaque demande. Un brouillon Telegram abandonné avant confirmation ne crée aucun dossier. Si la réponse du serveur se perd après confirmation, le bot réutilise l’identifiant du même dépôt pour éviter un doublon.
 
-### Telegram credit requests
+Le conseiller saisit un motif et choisit **Accept** ou **Reject**. La première décision est définitive. Le service refuse toute nouvelle décision sur le même dossier, même si deux conseillers l’avaient ouvert en même temps.
 
-Create a bot with [BotFather](https://t.me/BotFather). The Telegram worker polls the Bot API, so it can run locally and needs no public callback URL. Keep only one poller running for the bot token. If the bot was previously configured with a webhook, remove the webhook before starting polling.
+## Architecture et choix techniques
 
-Set these environment variables in the run configurations for the two Java processes. Keep the token and secret out of Git.
-
-| Variable | Processes | Value |
-|---|---|---|
-| `TELEGRAM_BOT_USERNAME` | Credit service | BotFather username without the leading `@` |
-| `TELEGRAM_MCP_SECRET` | Credit service and Telegram worker | Same random URL-safe secret, at least 32 characters |
-| `TELEGRAM_BOT_TOKEN` | Telegram worker | Token issued by BotFather |
-| `CREDIT_MCP_URL` | Telegram worker | Optional credit-service base URL. Default `http://localhost:8059` |
-
-To generate a local secret in PowerShell, run `[Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` in PowerShell 7.
-
-Restart the credit service with the variables set, then launch the Telegram worker from the root with `.\mvnw.cmd -f telegram-bot/pom.xml spring-boot:run` on Windows or `./mvnw -f telegram-bot/pom.xml spring-boot:run` on macOS or Linux. The existing Discord/Gemini bot is independent of this worker.
-
-#### Windows shortcut with a locally encrypted BotFather token
-
-In PowerShell 7.4 or newer, use this option instead of starting the credit service and Telegram worker separately. Leave the other demo services running. Set `JAVA_HOME` to JDK 21. Once per Windows user and machine, enter the token at the hidden prompt below. Repeat only when rotating the token.
-
-```powershell
-Read-Host "Telegram bot token" -AsSecureString | ConvertFrom-SecureString | Set-Content "$env:LOCALAPPDATA\ebank-telegram-token.txt"
+```mermaid
+flowchart LR
+    C["Client"] --> A["Angular"]
+    D["Conseiller"] --> A
+    A <-->|"OpenID Connect et PKCE"| K["Keycloak"]
+    A -->|"JWT"| G["API Gateway"]
+    G -.->|"Découverte"| E["Eureka"]
+    G -->|"Dépôt, consultation et décision"| S["Service de crédit"]
+    C -->|"Conversation privée"| T["Telegram"]
+    T <--> B["Bot Java"]
+    B -->|"Outils MCP authentifiés"| S
+    S -->|"Demande et événement"| H[("H2 crédit")]
+    S -->|"Après validation de la transaction"| Q["Kafka · credit.events"]
+    Q -->|"Décisions"| N["Service de notifications"]
+    N --> U[("H2 notifications")]
+    G -->|"Notifications du client"| N
+    G --> P["Service de comptes"]
+    P -->|"OpenFeign"| F["Service clients"]
 ```
 
-From the repository root, package both modules before the first launch and after code changes. Start the pair with the last command on subsequent runs.
+### Comment le service reconnaît-il le client ?
+
+Angular utilise le flux OpenID Connect avec code d’autorisation et PKCE. Spring Security vérifie le jeton transmis par la passerelle. Pour les crédits, le serveur prend l’identité du propriétaire dans le champ `sub` du jeton Keycloak. Les règles d’accès sont appliquées [côté serveur](credit-service/src/main/java/org/example/creditservice/CreditSecurity.java).
+
+Pour Telegram, Angular crée un lien privé valable dix minutes. Le bot identifie l’expéditeur à partir du message reçu de Telegram. Le client vérifie puis confirme le compte affiché dans Angular. Le service peut alors retrouver le propriétaire à partir de l’identifiant Telegram associé. Le bot s’authentifie auprès du serveur MCP avec un secret distinct du jeton BotFather.
+
+### Pourquoi utiliser Kafka ?
+
+Le client doit recevoir la décision même si le service de notifications est temporairement arrêté. Le service de crédit enregistre donc la demande et l’événement à publier dans une même transaction. Une tâche lit les événements enregistrés dans cette table d’attente, appelée *outbox*, puis les publie dans Kafka après validation de la transaction.
+
+| Événement | Moment de publication | Utilisation |
+|---|---|---|
+| `CREDIT_SUBMITTED` | Après un dépôt confirmé sur Angular ou Telegram | Signale la création du dossier et son canal. |
+| `CREDIT_DECIDED` | Après une acceptation ou un refus | Déclenche l’enregistrement de la notification du client. |
+
+Les deux événements portent la **référence du crédit comme clé Kafka**. Chaque événement possède aussi un `eventId` unique. Le [consommateur](notification-service/src/main/java/org/example/notificationservice/CreditNotifications.java) utilise cet identifiant comme clé primaire. Ainsi, le rejeu d’une même décision ne crée qu’une notification.
+
+### Tableau de bord du conseiller
+
+Le [tableau de bord Angular](Angular-FrontEnd/src/app/credit/credit-dashboard.ts) regroupe les demandes des deux canaux. Le filtre porte sur la **date de dépôt**, avec les deux dates limites incluses. Il actualise les nombres de dossiers en attente, acceptés et refusés, ainsi que le délai moyen de décision.
+
+Par exemple, si deux dossiers ont été traités en 4 et 10 minutes et qu’un troisième reste en attente, le délai moyen affiché est de **7 minutes**. Le dossier en attente ne participe pas à cette moyenne.
+
+### Extension choisie — Suivi du crédit depuis Telegram
+
+La commande `/status <référence>` appelle l’outil MCP `get_telegram_credit_status`. Le bot renvoie le statut uniquement si la demande appartient au client associé. Une référence inconnue et une référence appartenant à un autre client produisent la même réponse.
+
+## Démonstration
+
+Après le [démarrage des services](#installation), ouvrir [E-Bank](http://localhost:4200/credits). Les trois utilisateurs fictifs du [royaume Keycloak](keycloak/ebank-realm.json) partagent le mot de passe de démonstration `CreditDemo2026!`.
+
+| Identifiant | Rôle | Ce que l’utilisateur peut vérifier |
+|---|---|---|
+| `client-demo` | Client | Ses demandes, ses notifications et les trois comptes de John. |
+| `client-two` | Second client | Ses propres données et les trois comptes de Jane. |
+| `advisor-demo` | Conseiller | Les demandes des deux canaux, les indicateurs et les neuf comptes de John, Jane et Alice. |
+
+Dans **My accounts**, un client ne voit que ses comptes. Dans **Client accounts**, le conseiller peut chercher un client par nom, identifiant ou type de compte. La correspondance entre identifiants de démonstration et clients est définie dans [la configuration du service de comptes](ebank-service/src/main/resources/application.properties).
+
+### Scénario de vérification
+
+1. **Déposer depuis Angular.** Avec `client-demo`, saisir `3500.50` sur `12` mois. Relire, confirmer et conserver la première référence.
+2. **Associer Telegram.** Cliquer sur **Link Telegram**, puis **Open Telegram** et **Start**. Si le navigateur ne lance pas la conversation, utiliser **Copy /start command** et envoyer la commande complète en privé au bot indiqué. Revenir dans Angular, vérifier l’identité affichée et cliquer sur **Confirm Telegram account**.
+3. **Déposer depuis Telegram.** Envoyer successivement `/credit`, `4300`, `12` puis `/confirm`. Conserver la deuxième référence. Actualiser **My requests** et vérifier les deux canaux. Refaire un essai avec `/cancel` avant la confirmation et vérifier que le nombre de dossiers reste inchangé.
+4. **Examiner les deux dossiers.** Avec `advisor-demo`, retrouver les deux références. Tester le filtre de dates, puis rétablir la période qui contient les dossiers. Arrêter uniquement `notification-service` et laisser Kafka actif.
+5. **Traiter la demande Telegram.** Sélectionner **Decide**, saisir un motif et accepter ou refuser. Vérifier les indicateurs, puis consulter le statut et le motif avec `client-demo`. Envoyer `/status` suivi de la deuxième référence dans Telegram.
+6. **Contrôler la reprise.** Redémarrer `notification-service` depuis son répertoire initial. Cliquer sur **Refresh notifications**. Rejouer le même événement selon la procédure ci-dessous et vérifier qu’une seule notification correspond à cette référence.
+7. **Contrôler les accès.** Avec `client-two`, vérifier que le dossier et la notification de John sont absents. Les tests d’intégration vérifient aussi le refus des appels directs aux fonctions du conseiller.
+
+### Captures de validation
+
+Lors de la démonstration locale avec le bot connecté à Telegram, nous avons observé dans Kafka un dépôt `ANGULAR` et un dépôt `TELEGRAM`. Pour chacun, la clé du message correspondait à la référence du dossier. Ce contrôle permet de vérifier que les deux interfaces alimentent le même service de crédit.
+
+Ces captures proviennent de la première version de l’interface et utilisent des données fictives. La conversation illustrée a été réalisée avec un serveur de test de l’API Telegram. Le lanceur fourni permet de reproduire le parcours avec un vrai bot.
+
+| Vue du conseiller | Vue du client |
+|---|---|
+| [![Indicateurs et demandes des deux canaux](docs/screenshots/advisor-dashboard.jpg)](docs/screenshots/advisor-dashboard.jpg) | [![Statut des demandes et notification de décision](docs/screenshots/client-credit.jpg)](docs/screenshots/client-credit.jpg) |
+
+[Voir la confirmation et le suivi dans la conversation de test](docs/screenshots/telegram-status.jpg)
+
+## Installation
+
+Prévoir **Java 21** avec `JAVA_HOME` configuré, **Docker Compose**, **Node.js 24** et **npm**. Le dépôt fournit le wrapper Maven. Les commandes ci-dessous partent de la racine du dépôt et utilisent PowerShell. Sous Linux ou macOS, utiliser `sh ./mvnw` à la racine et `sh ../mvnw` dans un module.
+
+### 1. Préparer l’environnement
 
 ```powershell
+docker compose up -d keycloak kafka
+.\mvnw.cmd -f customer-service/pom.xml install -DskipTests
+npm --prefix Angular-FrontEnd ci
+```
+
+Le fichier [compose.yaml](compose.yaml) démarre Keycloak sur le port `8090` et Kafka sur `9092`. Keycloak importe le royaume `ebank` au premier démarrage. L’installation Maven de `customer-service` prépare la dépendance locale du service de comptes.
+
+### 2. Démarrer les services
+
+Ouvrir un terminal par ligne. Pour une démonstration avec Telegram, utiliser le lanceur de la section suivante à la place de la ligne **Crédit seul**.
+
+| Composant | Port | Commande |
+|---|---:|---|
+| Annuaire Eureka | 8761 | `.\mvnw.cmd -f discovery-service/pom.xml spring-boot:run` |
+| Passerelle | 9999 | `.\mvnw.cmd -f gateway-service/pom.xml spring-boot:run` |
+| Clients | 8088 | `.\mvnw.cmd -f customer-service/pom.xml spring-boot:run` |
+| Comptes | 8057 | `.\mvnw.cmd -f ebank-service/pom.xml spring-boot:run` |
+| Crédit seul | 8059 | `cd credit-service; ..\mvnw.cmd spring-boot:run` |
+| Notifications | 8060 | `cd notification-service; ..\mvnw.cmd spring-boot:run` |
+| Interface Angular | 4200 | `npm --prefix Angular-FrontEnd start` |
+
+Attendre l’enregistrement des services dans [Eureka](http://localhost:8761) avant de se connecter. Les crédits et notifications sont conservés dans des bases H2 sur disque. Les comptes bancaires fictifs sont recréés en mémoire au démarrage du service de comptes.
+
+### 3. Démarrer le crédit avec un bot Telegram
+
+Créer un bot via [BotFather](https://t.me/BotFather) avec `/newbot`. Un seul processus doit interroger ce bot. Aucun webhook ne doit être actif. Les identifiants privés restent hors du dépôt.
+
+**Sous Windows avec PowerShell 7.4 ou plus récent**, enregistrer le jeton une seule fois pour l’utilisateur Windows courant, puis compiler les deux modules et exécuter le [lanceur](Start-EbankTelegram.ps1).
+
+```powershell
+Read-Host "Jeton BotFather" -AsSecureString | ConvertFrom-SecureString | Set-Content "$env:LOCALAPPDATA\ebank-telegram-token.txt"
 .\mvnw.cmd -f credit-service/pom.xml package
 .\mvnw.cmd -f telegram-bot/pom.xml package
 .\Start-EbankTelegram.ps1
 ```
 
-The launcher checks the bot username and webhook with Telegram, generates a fresh shared MCP secret and supplies the token only to the worker. Keep the session open. Check `telegram-bot/target/bot.log` for confirmation of the four MCP tools and Telegram polling. Check `telegram-bot/target/bot-error.log` for connection errors. Press Ctrl+C in the launcher to stop both processes.
+Le lanceur vérifie le bot auprès de Telegram et crée un secret MCP partagé pour la session. Garder le terminal ouvert. Le journal `telegram-bot/target/bot.log` indique si les quatre outils MCP et la connexion Telegram sont disponibles. Aux démarrages suivants, seule la dernière commande est nécessaire si le code n’a pas changé.
 
-#### Link a client and test both channels
+<details>
+<summary>Configuration manuelle sous Windows, Linux ou macOS</summary>
 
-1. Sign in to Angular as a client and select **Link Telegram**. Open the generated link in Telegram and press **Start** in the bot's private chat.
-2. If **Start** does not work, select **Copy /start command** in Angular and send the full command privately to the bot shown there. A plain `/start` does not include your linking code. After reloading the page, use **Create a new link** if you need the command again. Return to Angular and wait a few seconds or select **Refresh Telegram link**. Check that the Telegram username or ID is yours, then select **Confirm Telegram account**. The link expires after ten minutes and only the first Telegram account to claim it can be confirmed.
-3. In Telegram, send `/credit`, enter the amount and duration, review the summary, and send `/confirm`. The bot returns the reference. Refresh the Angular list and look for the request with channel **Telegram**.
-4. Start another Telegram draft, enter an amount and duration, then send `/cancel` or leave the draft unconfirmed. Refresh Angular and verify no request was added.
+Définir les variables dans les configurations d’exécution des deux processus.
 
-Angular uses the client's Keycloak session for linking. The worker uses the separate MCP credential to claim the link and submit a confirmed request. The credit service resolves ownership from the Telegram user ID it previously linked to the Keycloak subject. The Angular and Telegram paths use the same credit service and database. Keep the direct MCP connection on localhost or use HTTPS when deploying it across hosts. Drafts expire after ten minutes and are cleared when the Telegram worker restarts. If a confirmed submission times out, repeat `/confirm` in the same draft to retry with the same submission ID.
+| Variable | Processus | Valeur |
+|---|---|---|
+| `TELEGRAM_BOT_USERNAME` | Service de crédit | Nom du bot sans `@` |
+| `TELEGRAM_BOT_TOKEN` | Bot Java | Jeton délivré par BotFather |
+| `TELEGRAM_MCP_SECRET` | Les deux | Même secret aléatoire d’au moins 32 caractères parmi les lettres, chiffres, `_` et `-` |
+| `CREDIT_MCP_URL` | Bot Java | Par défaut `http://localhost:8059` |
 
-Run `./mvnw -f telegram-bot/pom.xml test` (or `.\mvnw.cmd` on Windows) to check confirmation, cancellation, and retry behavior.
+Lancer le service de crédit depuis son répertoire, puis le bot depuis la racine avec `.\mvnw.cmd -f telegram-bot/pom.xml spring-boot:run` ou `sh ./mvnw -f telegram-bot/pom.xml spring-boot:run`. Conserver la connexion MCP en local ou utiliser HTTPS entre machines.
 
-### Assignment verification with fictional data
+</details>
 
-1. Sign in as `client-demo` and submit a credit request from Angular. Link the same client to Telegram and submit a distinct request from the private chat. Both references should appear under **My requests**. Start another draft in the bot and cancel it before `/confirm`. Refresh Angular and confirm there are still two requests.
-2. Sign in as `advisor-demo`. Confirm that the queue has both channels and that selecting a submission date updates the dashboard. A date outside the submissions should show zero requests and no average.
-3. Stop only the notification service with Ctrl+C in its terminal. Keep Kafka running. Decide the Telegram request with a reason. The advisor dashboard should update immediately. Sign in as the client and check the decision, then restart the notification service from the same working directory. Use **Refresh notifications** and confirm that one notification appears with the Telegram reference.
-4. Replay the original decision event below. Refresh the client notifications and confirm that the same decision appears once. Sign in as `client-two` to confirm that the request and notification are absent. The integration tests also verify that direct unauthorized requests are rejected and that an advisor cannot override a decision.
-5. Send `/status <reference>` to the linked bot. It should return the current status. Using a reference owned by another client should return the same unavailable message as an unknown reference.
+<details>
+<summary>Assistant Discord et Gemini du projet initial</summary>
 
-Kafka uses a single local broker in KRaft mode and a durable volume. The credit service creates `credit.events` with one partition and keys events by credit reference. It saves events in an outbox with the credit change and publishes after commit. The notification service uses the `credit-notifications` consumer group and stores event IDs in its own database. The local broker default is `localhost:9092`. Set `KAFKA_BOOTSTRAP_SERVERS` in both Java processes to use a different broker.
+Le module `ebank-bot` est indépendant du parcours de crédit. Il utilise les outils MCP de `customer-service` pour les questions sur les clients. Les outils bancaires de `ebank-service` exigent une identité de conseiller. L’assistant partagé ne dispose pas de cette identité.
 
-From the repository root in PowerShell, substitute the Telegram request reference and replay its original decision event with the same key and event ID:
+Pour lancer cet assistant, définir `GOOGLE_GENAI_API_KEY`, `MODEL` et `DISCORD_TOKEN` dans son environnement. Activer **Message Content Intent** dans le portail Discord. Démarrer `customer-service` puis exécuter `.\mvnw.cmd -f ebank-bot/pom.xml spring-boot:run`. Le point d’entrée REST est `http://localhost:8058/chat?query=list%20all%20customers`.
+
+</details>
+
+## Tests
+
+Les **17 tests** exécutés pour cette version ont réussi, ainsi que la compilation de production Angular.
+
+| Module | Tests réussis | Points vérifiés |
+|---|---:|---|
+| Crédit | 3 | Validation, rôles, décision définitive, association et dépôt par MCP |
+| Bot Telegram | 2 | Confirmation explicite, annulation et nouvelle tentative |
+| Notifications | 1 | Rejeu du même événement et accès limité au propriétaire |
+| Comptes | 2 | Répertoire réservé au conseiller et séparation des clients |
+| Angular | 9 | Navigation, formulaires, filtre, recherche par nom et commande privée Telegram |
+
+Pour reproduire ces contrôles depuis la racine du dépôt, exécuter les commandes suivantes.
 
 ```powershell
-$reference = 'PASTE-TELEGRAM-REQUEST-REFERENCE'
+.\mvnw.cmd -f credit-service/pom.xml test
+.\mvnw.cmd -f telegram-bot/pom.xml test
+.\mvnw.cmd -f notification-service/pom.xml test
+.\mvnw.cmd -f ebank-service/pom.xml test
+npm --prefix Angular-FrontEnd test -- --watch=false
+npm --prefix Angular-FrontEnd run build
+```
+
+### Rejouer une décision Kafka
+
+Le courtier local fonctionne en mode KRaft. Le service de crédit crée le sujet `credit.events` avec une partition. Le service de notifications utilise le groupe `credit-notifications`. Les deux services acceptent la variable `KAFKA_BOOTSTRAP_SERVERS` pour modifier l’adresse du courtier.
+
+Dans PowerShell, depuis la racine du dépôt, saisir la référence du dossier déjà traité. Cette commande relit la décision et republie le même message avec sa clé et son `eventId` d’origine.
+
+```powershell
+$reference = Read-Host "Référence du crédit traité"
 $event = docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic credit.events --from-beginning --timeout-ms 5000 --property print.key=true --property 'key.separator=|' |
   Where-Object { $_.StartsWith("$reference|") -and $_ -match 'CREDIT_DECIDED' } |
   Select-Object -First 1
 if ($event) {
   $event | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:19092 --topic credit.events --property parse.key=true --property 'key.separator=|'
+} else {
+  Write-Warning "Aucune décision trouvée pour cette référence."
 }
 ```
 
-The consumer CLI stops after its read timeout. Run the three Java test suites with the root Maven wrapper and the `pom.xml` files in `credit-service`, `notification-service`, and `telegram-bot`. Run `npm run build` inside `Angular-FrontEnd` to verify the front end.
-
-### Demo screenshots
-
-The screenshots use fictional data. The Angular screens, authentication, credit service, MCP calls, and Kafka broker ran locally. The Telegram interaction used a local Bot API test server. A live Telegram session requires the BotFather configuration above.
-
-| Advisor dashboard | Client requests and notification |
-|---|---|
-| ![Advisor dashboard showing one pending and one accepted request](docs/screenshots/advisor-dashboard.jpg) | ![Client requests and a single notification after event replay](docs/screenshots/client-credit.jpg) |
-
-[Telegram test chat showing the resulting status](docs/screenshots/telegram-status.jpg)
-
-## Architecture
-
-```
-                         ┌──────────────────────┐
-                         │  discovery-service   │  Eureka registry :8761
-                         └──────────▲───────────┘
-                                    │ register / lookup
- ┌──────────────┐  HTTP  ┌──────────┴───────────┐        ┌──────────────────┐
- │   Angular    │───────▶│   gateway-service    │───────▶│  ebank-service   │ :8057
- │  :4200       │        │   :9999 (CORS)       │        │  accounts (H2)   │
- └──────────────┘        └──────────────────────┘        └───────┬──────────┘
-                                                                 │ OpenFeign
-                                                         ┌───────▼──────────┐
-                                                         │ customer-service │ :8088
-                                                         │  customers (H2)  │
-                                                         └───────▲──────────┘
- ┌──────────────┐        ┌──────────────────────┐   MCP (streamable HTTP)
- │   Discord    │───────▶│      ebank-bot       │─────────────────┘
- │  / REST /chat│        │  :8058  Gemini agent │
- └──────────────┘        └──────────────────────┘
-```
-
-| Module | Port | Role |
-|---|---|---|
-| `discovery-service` | 8761 | Eureka server. All services register here. |
-| `gateway-service` | 9999 | Spring Cloud Gateway with discovery-based routes and CORS for the Angular dev server |
-| `customer-service` | 8088 | Customers CRUD (JPA + H2). Exposes MCP tools. |
-| `ebank-service` | 8057 | Bank accounts (JPA + H2). Fetches each account's customer via OpenFeign. Exposes MCP tools. |
-| `ebank-bot` | 8058 | Spring AI agent (Google Gemini) using customer-service MCP tools, served over REST and Discord |
-| `Angular-FrontEnd` | 4200 | Angular 21 + Bootstrap 5 UI that lists accounts through the gateway |
-
-## Tech stack
-
-- **Backend:** Java 21, Spring Boot 4.1, Spring Cloud 2025.1 (Eureka, Gateway WebFlux, OpenFeign), Spring Data JPA, H2, Lombok, springdoc-openapi
-- **AI:** Spring AI 2.0 (Google GenAI / Gemini, MCP server and client, chat memory)
-- **Bot:** JDA + `spring-boot-starter-discord`
-- **Frontend:** Angular 21, Bootstrap 5, Bootstrap Icons
-
-## Prerequisites
-
-- **JDK 21+**
-- **Node.js** and npm (for the frontend)
-- A **Google Gemini API key** (for `ebank-bot`)
-- A **Discord bot token** (optional, only for the Discord integration)
-
-No Maven install is needed: every module ships with the Maven wrapper (`mvnw`).
-
-## Configuration
-
-`ebank-bot` reads its secrets from environment variables. Never commit real values.
-
-| Variable | Required | Description |
-|---|---|---|
-| `GOOGLE_GENAI_API_KEY` | yes | Gemini API key |
-| `DISCORD_TOKEN` | yes | Discord bot token |
-| `MODEL` | no | Gemini model (default `gemini-2.5-flash`) |
-
-Set them in your IDE run configuration, or in an `ebank-bot/.env` file (loaded by `spring-dotenv`; `.env` is git-ignored):
-
-```env
-GOOGLE_GENAI_API_KEY=your-key
-DISCORD_TOKEN=your-token
-```
-
-### Discord setup
-
-1. In the [Discord Developer Portal](https://discord.com/developers/applications), open your app → **Bot** → turn on **Message Content Intent**.
-2. Under **OAuth2 → URL Generator**, tick the `bot` scope plus the `View Channels`, `Send Messages` and `Read Message History` permissions. Then open the generated URL to add the bot to your server.
-
-## Running locally
-
-Start the services **in this order**, each in its own terminal (or from IntelliJ):
-
-```bash
-cd discovery-service && ./mvnw spring-boot:run
-```
-
-```bash
-cd customer-service && ./mvnw spring-boot:run
-```
-
-`ebank-service` depends on the `customer-service` artifact, so install it once first:
-
-```bash
-cd customer-service && ./mvnw install -DskipTests
-```
-
-```bash
-cd ebank-service && ./mvnw spring-boot:run
-```
-
-```bash
-cd gateway-service && ./mvnw spring-boot:run
-```
-
-```bash
-cd ebank-bot && ./mvnw spring-boot:run
-```
-
-Then start the frontend:
-
-```bash
-cd Angular-FrontEnd && npm install && npm start
-```
-
-Start Keycloak with `docker compose up -d keycloak` from the repository root. Sign in at <http://localhost:4200/credits> and select **My accounts** or **Client accounts**.
-
-For the local demo, the account service maps the signed Keycloak username to a seeded customer using `accounts.owners` in its application properties. The demo login `client-demo` sees John’s three accounts and `client-two` sees Jane’s three. Unmapped clients see an empty list. The advisor can search all nine accounts by name, ID or type. Expand an account ID to read its full value. The in-memory bank accounts are regenerated on each account service restart.
-
-The Eureka dashboard is at <http://localhost:8761>. Wait until `EBANK-SERVICE` and `CUSTOMER-SERVICE` show as registered before you call them through the gateway.
-
-## API
-
-### Through the gateway (`http://localhost:9999`)
-
-Routes are generated from Eureka service IDs: `/{SERVICE-ID}/**`.
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/CUSTOMER-SERVICE/customers` | List customers |
-| GET | `/CUSTOMER-SERVICE/customers/{id}` | Get a customer |
-| POST | `/CUSTOMER-SERVICE/customers` | Create a customer |
-| GET | `/EBANK-SERVICE/accounts/mine` | Client’s own accounts |
-| GET | `/EBANK-SERVICE/accounts` | Advisor directory with client names |
-| GET | `/EBANK-SERVICE/accounts/{id}` | Account owner or advisor |
-| GET | `/EBANK-SERVICE/accounts/customer/{customerId}` | Advisor lookup by customer |
-| POST | `/EBANK-SERVICE/accounts` | Advisor only |
-
-The account service exposes Swagger UI at `/swagger-ui.html`. Its H2 console is disabled.
-
-### AI assistant (`http://localhost:8058`)
-
-```bash
-curl "http://localhost:8058/chat?query=list%20all%20customers"
-```
-
-In Discord, mention the bot or DM it, for example `@YourBot list customers`.
-
-### MCP tools
-
-Both services expose MCP at `/mcp`. Account tools require a Keycloak advisor token. The shared Discord and REST assistant has no advisor identity and connects only to the customer service. Telegram uses separate credit tools and credentials.
-
-| Service | Tools |
-|---|---|
-| customer-service | `get_all_customers`, `find_customer_by_id`, `save_customer` |
-| ebank-service | `get_all_customer_accounts`, `find_bank_account_by_id`, `save_bank_account` |
-
-## Project structure
-
-```
-microServices-ebank-app/
-├── discovery-service/   # Eureka server
-├── gateway-service/     # Spring Cloud Gateway
-├── customer-service/    # Customers + MCP server
-├── ebank-service/       # Accounts + Feign client + MCP server
-├── ebank-bot/           # Gemini agent, REST /chat, Discord bot
-└── Angular-FrontEnd/    # Angular UI
-```
-
-## Notes
-
-- Both services use **in-memory H2**, so their data resets on every restart. Sample data is seeded at startup by a `CommandLineRunner`.
-- `ebank-bot` needs `customer-service` to be running when its MCP client connects at startup.
+Après actualisation de la liste, le client doit toujours voir **une seule notification** pour cette décision. Le consommateur en ligne de commande termine sa lecture après cinq secondes sans nouveau message.

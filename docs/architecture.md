@@ -1,27 +1,131 @@
-# E-Bank credit architecture
+# Architecture du parcours de crédit
+
+[Retour à la présentation du projet](../README.md)
+
+Le client peut changer de canal sans changer d’identité bancaire. Angular transmet l’identité Keycloak à chaque requête. Le bot présente l’identifiant Telegram de l’expéditeur et le service de crédit retrouve l’identité Keycloak associée.
+
+## Vue des services
 
 ```mermaid
 flowchart LR
-    Client["Client"] --> Angular["Angular"]
-    Advisor["Advisor"] --> Angular
-    Angular <-->|"OIDC authorization code + PKCE"| Keycloak["Keycloak · ebank realm"]
-    Angular -->|"Client/advisor JWT"| Gateway["API Gateway"]
-    Gateway -->|"Credit, decisions and Telegram link APIs"| Credit["Credit service"]
-    Gateway -->|"Client notification API"| Notice["Notification service"]
-    Gateway -.->|"Discover services"| Eureka["Eureka"]
-    Client -->|"Private chat and /confirm"| Telegram["Telegram Bot API"]
-    Bot["Telegram worker"] <-->|"Poll updates and send replies"| Telegram
-    Bot -->|"Authenticated MCP: link, submit, status"| Credit
-    Credit -->|"Credit + outbox in one transaction"| CreditDb[("Credit H2 database")]
-    Credit -->|"After commit: submitted / decided, keyed by reference"| Kafka["Kafka · credit.events"]
-    Kafka -->|"Decision events"| Notice
-    Notice -->|"Insert once by eventId"| NoticeDb[("Notification H2 database")]
+    Client["Client"] --> Angular["Angular · 4200"]
+    Advisor["Conseiller"] --> Angular
+    Angular <-->|"OpenID Connect avec PKCE"| Keycloak["Keycloak · 8090"]
+    Angular -->|"REST avec JWT"| Gateway["Passerelle · 9999"]
+    Gateway -.->|"Résolution des services"| Eureka["Eureka · 8761"]
+    Gateway -->|"Demandes, décisions et association"| Credit["Crédit · 8059"]
+    Gateway -->|"Notifications personnelles"| Notice["Notifications · 8060"]
+    Gateway -->|"Comptes accessibles"| Bank["Comptes · 8057"]
+    Bank -->|"OpenFeign"| Customers["Clients · 8088"]
+    Client -->|"Conversation privée"| Telegram["API Telegram"]
+    Bot["Bot Java"] <-->|"Lecture des messages et réponses"| Telegram
+    Bot -->|"MCP authentifié"| Credit
+    Credit -->|"Transaction unique"| CreditDb[("H2 · demandes et outbox")]
+    Credit -->|"Clé = référence du crédit"| Kafka["Kafka · credit.events"]
+    Kafka -->|"Groupe credit-notifications"| Notice
+    Notice -->|"Clé primaire = eventId"| NoticeDb[("H2 · notifications")]
 ```
 
-## Submission and decision
+## Association du compte Telegram
 
-- Angular asks the signed-in client to confirm the amount and duration before calling the credit API. The service assigns the reference and derives ownership from the Keycloak token subject.
-- In Angular, the client starts a ten-minute link and confirms the Telegram identity shown after the bot receives `/start`. The worker collects a separate draft in private chat and invokes the submission MCP tool only after `/confirm`. The credit service resolves the verified Telegram ID back to the linked Keycloak subject. The bot gives the client the reference.
-- Angular shows both channels to the advisor. The credit service authorizes the advisor role and records one final decision with a reason. The advisor dashboard measures submissions for the selected dates, with average elapsed time calculated from decided requests.
-- Both submission channels and advisor decisions write events to the same transactional outbox. The publisher sends committed events to Kafka using the credit reference as the key. A retry can publish the same event ID again. The notification consumer saves each decision event ID once and acknowledges the Kafka record after the database write.
-- The Telegram extension uses `/status <reference>` and an authenticated MCP tool that returns the status only when the linked identity owns that reference.
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Web as Angular
+    participant API as Service de crédit
+    participant Bot as Bot Telegram
+    Client->>Web: Demander un lien depuis une session authentifiée
+    Web->>API: POST /credits/telegram/link avec JWT via la passerelle
+    API-->>Web: Lien privé valable dix minutes
+    Client->>Bot: /start avec le code du lien
+    Bot->>API: MCP claim_telegram_link
+    API-->>Bot: Compte Telegram candidat enregistré
+    Web->>API: GET /credits/telegram
+    API-->>Web: Identité Telegram à vérifier
+    Client->>Web: Confirmer le compte affiché
+    Web->>API: POST /credits/telegram/confirm
+    API-->>Web: Association confirmée
+```
+
+Le service conserve l’empreinte du code d’association. Le premier expéditeur qui présente le code devient le candidat. Seul le client qui a demandé le lien peut confirmer cette association depuis sa session Angular. Le bot ne reçoit jamais son mot de passe Keycloak.
+
+## Dépôt, décision et notification
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Web as Angular
+    participant Bot as Bot Telegram
+    participant API as Service de crédit
+    participant DB as H2 crédit
+    participant K as Kafka
+    participant N as Notifications
+    actor Conseiller
+    alt Dépôt depuis Angular
+        Client->>Web: Confirmer le montant et la durée
+        Web->>API: POST /credits avec JWT
+    else Dépôt depuis Telegram
+        Client->>Bot: /credit puis montant et durée
+        Bot-->>Client: Récapitulatif
+        Client->>Bot: /confirm
+        Bot->>API: MCP submit_telegram_credit
+    end
+    API->>DB: Enregistrer le crédit PENDING et son événement
+    DB-->>API: Transaction validée
+    alt Réponse au site
+        API-->>Web: Référence et statut
+    else Réponse au bot
+        API-->>Bot: Référence
+        Bot-->>Client: Référence de la demande
+    end
+    API->>K: CREDIT_SUBMITTED
+    Conseiller->>Web: Décider avec un motif
+    Web->>API: POST /credits/{reference}/decision
+    API->>DB: Enregistrer la décision et son événement
+    DB-->>API: Transaction validée
+    API-->>Web: Dossier mis à jour
+    API->>K: CREDIT_DECIDED
+    K->>N: Consommer la décision
+    N->>N: Enregistrer une fois par eventId
+    Web->>N: GET /notifications avec le JWT du client
+    N-->>Web: Notifications du propriétaire
+    Client->>Bot: /status avec la référence
+    Bot->>API: MCP get_telegram_credit_status
+    API-->>Bot: Statut après vérification du propriétaire
+    Bot-->>Client: Résultat
+```
+
+Les appels REST d’Angular passent par la passerelle. La publication Kafka est asynchrone. Le diagramme présente un ordre possible après chaque transaction. Le serveur peut répondre au client avant que la notification soit disponible.
+
+## Garanties et limites
+
+| Situation | Comportement attendu | Code |
+|---|---|---|
+| Annulation ou expiration avant confirmation | Le brouillon reste en mémoire au maximum dix minutes. Aucun crédit n’est créé. | [Conversation Telegram](../telegram-bot/src/main/java/org/example/telegrambot/CreditConversation.java) |
+| Nouvelle tentative après une réponse perdue | Le même identifiant de dépôt permet de retrouver la référence déjà créée pour ce client. | [Service de crédit](../credit-service/src/main/java/org/example/creditservice/CreditService.java) |
+| Deux décisions concurrentes | La lecture verrouille le dossier. Une décision déjà enregistrée entraîne un conflit HTTP 409. | [Accès aux demandes](../credit-service/src/main/java/org/example/creditservice/CreditRepository.java) |
+| Kafka temporairement indisponible | La ligne reste dans l’outbox jusqu’à l’accusé de réception du courtier. | [Publication Kafka](../credit-service/src/main/java/org/example/creditservice/CreditEventPublisher.java) |
+| Relecture de la même décision | La clé primaire de la table de notifications empêche un second enregistrement du même événement. | [Schéma SQL](../notification-service/src/main/resources/schema.sql) |
+
+## API via la passerelle
+
+Utiliser la base `http://localhost:9999` et un jeton d’accès Keycloak dans l’en-tête `Authorization: Bearer <jeton>`.
+
+| Méthode | Chemin | Accès |
+|---|---|---|
+| POST | `/CREDIT-SERVICE/credits` | Client |
+| GET | `/CREDIT-SERVICE/credits/mine` | Client, ses dossiers |
+| GET | `/CREDIT-SERVICE/credits/mine/{reference}` | Client propriétaire |
+| GET | `/CREDIT-SERVICE/credits` | Conseiller |
+| POST | `/CREDIT-SERVICE/credits/{reference}/decision` | Conseiller |
+| GET | `/CREDIT-SERVICE/credits/telegram` | Client, état de l’association |
+| POST | `/CREDIT-SERVICE/credits/telegram/link` | Client, création du lien |
+| POST | `/CREDIT-SERVICE/credits/telegram/confirm` | Client à l’origine du lien |
+| GET | `/NOTIFICATION-SERVICE/notifications` | Client, ses notifications |
+| GET | `/EBANK-SERVICE/accounts/mine` | Client, ses comptes |
+| GET | `/EBANK-SERVICE/accounts` | Conseiller |
+| GET | `/EBANK-SERVICE/accounts/{id}` | Client propriétaire ou conseiller |
+| GET | `/EBANK-SERVICE/accounts/customer/{customerId}` | Conseiller |
+| POST | `/EBANK-SERVICE/accounts` | Conseiller |
+
+Le point d’entrée MCP du crédit est `http://localhost:8059/mcp`. Les [quatre outils](../credit-service/src/main/java/org/example/creditservice/TelegramCreditTools.java) servent à présenter le code d’association, vérifier si le lien est confirmé, transmettre un dépôt et consulter son statut.
