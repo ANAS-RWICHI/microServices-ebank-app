@@ -20,6 +20,28 @@ final class HttpCreditMcp implements CreditMcp, AutoCloseable {
         this.secret = secret;
     }
 
+    void checkTools() {
+        var names = connect().listTools().tools().stream().map(tool -> tool.name()).toList();
+        if (!names.containsAll(java.util.List.of("claim_telegram_link", "is_telegram_linked",
+                "submit_telegram_credit", "get_telegram_credit_status"))) {
+            throw new IllegalStateException("Missing Telegram credit tools");
+        }
+    }
+
+    private McpSyncClient connect() {
+        if (client == null) {
+            var transport = HttpClientStreamableHttpTransport.builder(url)
+                    .endpoint("/mcp")
+                    .connectTimeout(Duration.ofSeconds(4))
+                    .httpRequestCustomizer((request, method, uri, body, context) ->
+                            request.header("Authorization", "Bearer " + secret))
+                    .build();
+            client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(8)).build();
+            client.initialize();
+        }
+        return client;
+    }
+
     @Override
     public boolean claim(String challenge, long telegramId, String username) {
         return "claimed".equals(call("claim_telegram_link",
@@ -47,17 +69,7 @@ final class HttpCreditMcp implements CreditMcp, AutoCloseable {
 
     private String call(String tool, Map<String, Object> arguments) {
         try {
-            if (client == null) {
-                var transport = HttpClientStreamableHttpTransport.builder(url)
-                        .endpoint("/mcp")
-                        .connectTimeout(Duration.ofSeconds(4))
-                        .httpRequestCustomizer((request, method, uri, body, context) ->
-                                request.header("Authorization", "Bearer " + secret))
-                        .build();
-                client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(8)).build();
-                client.initialize();
-            }
-            var result = client.callTool(CallToolRequest.builder(tool).arguments(arguments).build());
+            var result = connect().callTool(CallToolRequest.builder(tool).arguments(arguments).build());
             if (!Boolean.TRUE.equals(result.isError()) && result.content().size() == 1
                     && result.content().getFirst() instanceof TextContent text) {
                 return text.text();

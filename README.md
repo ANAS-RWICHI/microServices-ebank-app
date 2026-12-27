@@ -61,6 +61,26 @@ To generate a local secret in PowerShell, run `[Convert]::ToHexString([System.Se
 
 Restart the credit service with the variables set, then launch the Telegram worker from the root with `.\mvnw.cmd -f telegram-bot/pom.xml spring-boot:run` on Windows or `./mvnw -f telegram-bot/pom.xml spring-boot:run` on macOS or Linux. The existing Discord/Gemini bot is independent of this worker.
 
+#### Windows shortcut with a locally encrypted BotFather token
+
+In PowerShell 7.4 or newer, use this option instead of starting the credit service and Telegram worker separately. Leave the other demo services running. Set `JAVA_HOME` to JDK 21. Once per Windows user and machine, enter the token at the hidden prompt below. Repeat only when rotating the token.
+
+```powershell
+Read-Host "Telegram bot token" -AsSecureString | ConvertFrom-SecureString | Set-Content "$env:LOCALAPPDATA\ebank-telegram-token.txt"
+```
+
+From the repository root, package both modules before the first launch and after code changes. Start the pair with the last command on subsequent runs.
+
+```powershell
+.\mvnw.cmd -f credit-service/pom.xml package
+.\mvnw.cmd -f telegram-bot/pom.xml package
+.\Start-EbankTelegram.ps1
+```
+
+The launcher checks the bot username and webhook with Telegram, generates a fresh shared MCP secret and supplies the token only to the worker. Keep the session open. Check `telegram-bot/target/bot.log` for confirmation of the four MCP tools and Telegram polling. Check `telegram-bot/target/bot-error.log` for connection errors. Press Ctrl+C in the launcher to stop both processes.
+
+#### Link a client and test both channels
+
 1. Sign in to Angular as a client and select **Link Telegram**. Open the generated link in Telegram and press **Start** in the bot's private chat.
 2. Back in Angular, select **Refresh Telegram link**. Check that the Telegram username or ID is yours, then select **Confirm Telegram account**. The link expires ten minutes after it was created and the first Telegram account to open it remains the candidate for that attempt.
 3. In Telegram, send `/credit`, enter the amount and duration, review the summary, and send `/confirm`. The bot returns the reference. Refresh the Angular list and look for the request with channel **Telegram**.

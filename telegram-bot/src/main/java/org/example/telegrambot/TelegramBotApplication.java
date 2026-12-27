@@ -33,17 +33,29 @@ public final class TelegramBotApplication {
         String base = env.getOrDefault("TELEGRAM_API_BASE", "https://api.telegram.org");
         String creditUrl = env.getOrDefault("CREDIT_MCP_URL", "http://localhost:8059");
         try (HttpCreditMcp credit = new HttpCreditMcp(creditUrl, secret)) {
-            System.out.println("Telegram credit bot is polling for private messages.");
+            try {
+                credit.checkTools();
+                System.out.println("Connected to MCP. All four Telegram credit tools are available.");
+            } catch (RuntimeException unavailable) {
+                credit.close();
+                System.err.println("Could not verify credit tools. Will retry on the next credit command.");
+            }
             new TelegramBotApplication(base + "/bot" + token, new CreditConversation(credit, Clock.systemUTC())).poll();
         }
     }
 
     private void poll() throws InterruptedException {
         long offset = 0;
+        boolean connected = false;
         while (!Thread.currentThread().isInterrupted()) {
             try {
-                for (JsonNode update : request("getUpdates", Map.of(
-                        "offset", offset, "timeout", 25, "allowed_updates", new String[]{"message"}))) {
+                var updates = request("getUpdates", Map.of(
+                        "offset", offset, "timeout", connected ? 25 : 0, "allowed_updates", new String[]{"message"}));
+                if (!connected) {
+                    System.out.println("Telegram polling connected. Waiting for private messages.");
+                    connected = true;
+                }
+                for (JsonNode update : updates) {
                     offset = update.path("update_id").asLong() + 1;
                     try {
                         handle(update.path("message"));
@@ -52,6 +64,7 @@ public final class TelegramBotApplication {
                     }
                 }
             } catch (IOException | RuntimeException exception) {
+                connected = false;
                 System.err.println("Telegram polling failed. Verify the bot token and that only one poller is running.");
                 Thread.sleep(3000);
             }
@@ -70,6 +83,7 @@ public final class TelegramBotApplication {
         }
         String reply = conversation.reply(telegramId, sender.path("username").asString(""), text);
         request("sendMessage", Map.of("chat_id", chat.path("id").asLong(), "text", reply, "protect_content", true));
+        System.out.println("Telegram accepted a private chat reply.");
     }
 
     private JsonNode request(String method, Map<String, Object> body) throws IOException, InterruptedException {
